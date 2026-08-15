@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion — OSM-Dashboard</title>
+    <link id="favicon" rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22></text></svg>">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="login-body">
+    <div class="login-card">
+        <div class="login-logo" id="login-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="30" height="30" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+        <h1 id="login-title">OSM-Dashboard</h1>
+        <p class="subtitle">Connecte-toi pour accéder au tableau de bord.</p>
+
+        <div id="login-error" class="login-error" hidden>Identifiants incorrects.</div>
+
+        <form action="/login" method="POST" autocomplete="on">
+            <input type="text" name="username" placeholder="Nom d'utilisateur"
+                   autocomplete="username" required autofocus>
+            <input type="password" name="password" placeholder="Mot de passe"
+                   autocomplete="current-password" required>
+            <button type="submit" class="btn primary">Se connecter</button>
+        </form>
+    </div>
+
+    <script>
+        /* Applique le thème réel du dashboard (couleurs, police, titre) avant
+         * l'authentification, via un endpoint public qui n'expose QUE le thème. */
+        (async () => {
+            if (new URLSearchParams(location.search).has('error')) {
+                document.getElementById('login-error').hidden = false;
+            }
+            try {
+                const r = await fetch('/api/public-theme');
+                if (!r.ok) return;
+                const { theme = {}, title, favicon } = await r.json();
+                const root = document.documentElement;
+
+                if (theme.bg)      root.style.setProperty('--bg-color', theme.bg);
+                if (theme.cardBg)  root.style.setProperty('--card-bg', theme.cardBg);
+                if (theme.text)    root.style.setProperty('--text-main', theme.text);
+                if (theme.primary) root.style.setProperty('--primary-color', theme.primary);
+                if (theme.font)    root.style.setProperty('--font-family', theme.font);
+                if (theme.radius)  root.style.setProperty('--radius', theme.radius + 'px');
+
+                if (title) {
+                    document.getElementById('login-title').textContent = title.replace(/^[\s\p{Emoji}]+/u, '').trim() || title;
+                    document.title = 'Connexion — ' + title;
+                }
+                // Un emoji de favicon devient le logo affiché.
+                if (favicon && favicon.length <= 4 && !favicon.startsWith('http') && !favicon.startsWith('/')) {
+                    document.getElementById('login-logo').textContent = favicon;
+                    document.getElementById('favicon').href =
+                        `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">${favicon}</text></svg>`;
+                }
+            } catch { /* endpoint indisponible : on garde le style par défaut */ }
+        })();
+    </script>
+</body>
+</html>

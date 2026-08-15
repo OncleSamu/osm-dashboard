@@ -1,0 +1,49 @@
+services:
+  osm-dashboard:
+    build: .
+    # Ou, si tu publies l'image sur un registre :
+    # image: ton-registre/osm-dashboard:latest
+    container_name: osm-dashboard
+    restart: unless-stopped
+
+    ports:
+      - "3000:3000"          # http://localhost:3000  (gauche = port sur l'hôte)
+
+    environment:
+      # --- Sécurité : OBLIGATOIRE en production ---
+      # Génère la clé : docker run --rm node:22-slim node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+      - SESSION_SECRET=${SESSION_SECRET:?Definis SESSION_SECRET dans un fichier .env}
+      # Compte admin initial (créé au 1er démarrage seulement).
+      # Génère le hash : docker compose run --rm osm-dashboard node server.js --hash "TonMotDePasse"
+      - DASHBOARD_USER=${DASHBOARD_USER:-admin}
+      - DASHBOARD_PASS_HASH=${DASHBOARD_PASS_HASH:?Genere le hash puis definis DASHBOARD_PASS_HASH dans .env}
+
+      # --- Derrière un reverse proxy HTTPS (nginx, Traefik, Caddy) ---
+      # - TRUST_PROXY=1
+
+      # --- Clés d'API optionnelles ---
+      # - GITHUB_TOKEN=ghp_xxx       # 5000 req/h au lieu de 60
+      # - WHOAPI_KEY=xxx             # widget Domain Monitor (sinon RDAP public)
+      # - SNMP_COMMUNITY=public
+
+      # --- Réseau sortant : liste blanche (widgets RSS, CVE, Kuma...) ---
+      # Vide = tout le web public est autorisé (les IP privées restent bloquées).
+      # - OUTBOUND_ALLOWLIST=github.com,cert.ssi.gouv.fr
+
+    volumes:
+      # Persistance par MONTAGE LIÉ (convention suite §9) : les données sont
+      # visibles dans ./data à côté du compose. Avant le premier lancement,
+      # le conteneur tournant en non-root (uid 1000) :
+      #   mkdir -p data && sudo chown -R 1000:1000 data
+      - ./data:/data
+
+      # --- Widget SysInfo / Disques : surveiller L'HÔTE et non le conteneur ---
+      # Sans ces montages, SysInfo mesure les ressources DU CONTENEUR.
+      # Décommente pour voir la machine hôte (lecture seule) :
+      # - /:/host:ro
+
+      # --- Widget Docker : voir les conteneurs de l'hôte ---
+      # Le socket donne accès à toute l'API Docker : à n'ouvrir qu'en confiance.
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
+
+    # Le HEALTHCHECK est défini dans le Dockerfile.

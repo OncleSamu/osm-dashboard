@@ -1,0 +1,29 @@
+{
+  "name": "osm-dashboard",
+  "version": "5.7.1",
+  "description": "Tableau de bord modulaire, léger et auto-hébergé",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18.15"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "hash": "node server.js --hash"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "express-session": "^1.19.0"
+  },
+  "optionalDependencies": {
+    "dockerode": "^4.0.2",
+    "net-snmp": "^3.11.2"
+  },
+  "keywords": [
+    "dashboard",
+    "self-hosted",
+    "homelab"
+  ],
+  "license": "ISC"
+}

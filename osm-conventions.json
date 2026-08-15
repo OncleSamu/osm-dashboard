@@ -1,0 +1,43 @@
+{
+  "outil": "OSM-DASHBOARD",
+  "port": 3000,
+  "cookie": "osm.dashboard.sid",
+  "motDePasseLivre": "ChangeMoi123!",
+  "contexte": "CONTEXTE-PROJET_OSM-DASHBOARD.md",
+  "htmlUtilisateur": false,
+  "fichiersDeposes": false,
+  "corbeille": true,
+  "appelsSortants": true,
+  "clesTechniques": [],
+  "variablesAttendues": [
+    "ADMIN_USER",
+    "ADMIN_PASS",
+    "ADMIN_PASS_HASH",
+    "SESSION_SECRET",
+    "OSM_DATA_DIR",
+    "TRUST_PROXY"
+  ],
+  "variablesObsoletes": [
+    "DASHY_USER",
+    "DASHY_PASS",
+    "DASHY_PASS_HASH",
+    "DATA_DIR"
+  ],
+  "variablesTolerees": [
+    "DASHY_USER",
+    "DASHY_PASS",
+    "DASHY_PASS_HASH"
+  ],
+  "exigencesNonApplicables": {
+    "S16": "sans objet : aucun contenu a existence confidentielle",
+    "S18": "sans objet : l'outil n'accepte aucun depot de fichier",
+    "S19": "sans objet : aucun contenu utilisateur avec ressource externe"
+  },
+  "ecartsAssumes": [
+    {
+      "sujet": "format de hachage scrypt",
+      "motif": "a aligner sur <sel hex>:<hash hex> (S1, migration en cours)",
+      "permanent": false
+    }
+  ]
+}

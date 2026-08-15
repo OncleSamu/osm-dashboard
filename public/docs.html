@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Documentation des widgets — OSM-Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22></text></svg>">
+<style>
+    :root {
+        --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
+        --blue: #3b82f6; --green: #22c55e; --amber: #eab308; --red: #ef4444;
+        --border: rgba(255,255,255,0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; background: var(--bg); color: var(--text);
+        font-family: 'Segoe UI', system-ui, sans-serif; line-height: 1.6;
+    }
+    header {
+        position: sticky; top: 0; z-index: 10; background: var(--card);
+        border-bottom: 1px solid var(--border); padding: 15px 30px;
+        display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 1.3rem; }
+    .back {
+        color: var(--text); text-decoration: none; background: var(--blue);
+        padding: 8px 16px; border-radius: 6px; font-weight: bold; white-space: nowrap;
+    }
+    .back:hover { filter: brightness(1.1); }
+    #filter {
+        flex: 1; min-width: 200px; max-width: 380px; padding: 9px 14px;
+        border-radius: 20px; border: 1px solid #475569;
+        background: var(--bg); color: var(--text);
+    }
+    main { max-width: 1000px; margin: 0 auto; padding: 30px; }
+
+    .intro {
+        background: var(--card); border-left: 4px solid var(--blue);
+        padding: 15px 20px; border-radius: 8px; margin-bottom: 30px;
+    }
+    .intro code { background: rgba(0,0,0,.35); padding: 2px 6px; border-radius: 4px; }
+
+    h2.cat {
+        display: flex; align-items: center; gap: 10px;
+        margin: 40px 0 6px; padding-bottom: 8px; border-bottom: 2px solid var(--border);
+        font-size: 1.15rem;
+    }
+    h2.cat.c1 { border-color: var(--green); }
+    h2.cat.c2 { border-color: var(--amber); }
+    h2.cat.c3 { border-color: var(--red); }
+    .cat-note { color: var(--muted); font-size: .9rem; margin: 0 0 20px; }
+
+    .widget {
+        background: var(--card); border-radius: 10px; padding: 18px 22px;
+        margin-bottom: 14px; border-left: 4px solid var(--blue);
+    }
+    .widget.c1 { border-left-color: var(--green); }
+    .widget.c2 { border-left-color: var(--amber); }
+    .widget.c3 { border-left-color: var(--red); }
+
+    .widget h3 { margin: 0 0 6px; font-size: 1.05rem; display: flex; align-items: center; gap: 10px; }
+    .widget h3 .ico { font-size: 1.4rem; }
+    .widget > p { margin: 0 0 12px; color: #cbd5e1; }
+
+    dl { display: grid; grid-template-columns: 150px 1fr; gap: 6px 16px; margin: 0; font-size: .9rem; }
+    dt { color: var(--muted); font-weight: bold; }
+    dd { margin: 0; }
+    @media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 8px; } }
+
+    code, kbd {
+        background: rgba(0,0,0,.4); padding: 2px 6px; border-radius: 4px;
+        font-family: ui-monospace, Consolas, monospace; font-size: .85em;
+    }
+    .tag {
+        display: inline-block; padding: 1px 8px; border-radius: 10px;
+        font-size: .7rem; font-weight: bold; margin-left: 6px; vertical-align: middle;
+    }
+    .tag.ok { background: var(--green); color: #052e16; }
+    .tag.dep { background: var(--amber); color: #1e293b; }
+    .tag.ext { background: var(--red); color: #fff; }
+
+    .tip { margin-top: 10px; padding: 8px 12px; background: rgba(0,0,0,.25); border-radius: 6px; font-size: .85rem; }
+    .tip b { color: var(--amber); }
+    .empty { color: var(--muted); text-align: center; padding: 40px; display: none; }
+    footer { color: var(--muted); font-size: .85rem; text-align: center; padding: 40px 20px; }
+</style>
+</head>
+<body>
+
+<header>
+    <a class="back" href="/">← Retour au dashboard</a>
+    <h1>Documentation des widgets</h1>
+    <input type="text" id="filter" placeholder="Filtrer (ex : docker, rss, ping...)" autocomplete="off">
+</header>
+
+<main>
+    <div class="intro">
+        <p style="margin:0 0 8px"><b>Comment ajouter un widget ?</b> Ouvre <code>Réglages</code> → <code>Ajouter un Widget</code>.
+        Le store est rangé en <b>6 catégories</b> : filtre avec les pastilles ou tape dans la barre de recherche, clique sur la vignette,
+        remplis le titre et, si le champ apparaît, le paramètre attendu.</p>
+
+        <p style="margin:0 0 8px"><b>Mode édition</b> (<kbd>E</kbd>) : une barre bleue apparaît en haut de chaque carte.
+        Glisse-la pour déplacer, tire la poignée en bas à droite pour redimensionner. Trois boutons dans cette barre :
+        <code>⧉</code> duplique le bloc (copie profonde : les tâches et colonnes ne sont pas partagées),
+        <code>↗</code> l'envoie vers une autre page, <code></code> le supprime.
+        L'aimant aligne sur une grille de 20 px. C'est aussi en mode édition qu'on crée, renomme et supprime des <b>pages</b>.</p>
+
+        <p style="margin:0"><b>Mode kiosque</b> (<kbd>K</kbd>) : plein écran, sans en-tête ni onglets, et surtout <b>sans aucun contrôle
+        d'écriture</b> — les champs « + Ligne », « + Élément », les croix de suppression et la bascule liste/calendrier disparaissent.
+        C'est le mode à utiliser pour un écran mural. <kbd>Échap</kbd> pour sortir.</p>
+
+        <p style="margin:8px 0 0"><b>Raccourcis :</b> <kbd>/</kbd> recherche · <kbd>E</kbd> édition · <kbd>K</kbd> kiosque · <kbd>Échap</kbd> quitter le kiosque</p>
+    </div>
+
+    <!-- ============================= CATÉGORIE 1 ============================= -->
+    <h2 class="cat c1">Catégorie 1 — Plug &amp; Play</h2>
+    <p class="cat-note">Aucune installation, aucune clé. Ces widgets fonctionnent dès le premier lancement.</p>
+
+    <article class="widget c1">
+        <h3><span class="ico"></span> Lien Simple <span class="tag ok">Aucune config</span></h3>
+        <p>Un raccourci cliquable vers un site. La carte entière est un lien qui s'ouvre dans un nouvel onglet.</p>
+        <dl>
+            <dt>Champ URL</dt><dd><code>https://exemple.com</code> — obligatoire</dd>
+            <dt>Recherche</dt><dd>Titre et description sont indexés par la barre de recherche globale.</dd>
+            <dt>Sécurité</dt><dd>Seuls <code>http://</code> et <code>https://</code> sont acceptés ; les URL <code>javascript:</code> sont neutralisées.</dd>
+        </dl>
+        <div class="tip"><b>Astuce :</b> en mode édition, la carte n'est plus cliquable — c'est normal, ça évite d'ouvrir le site pendant que tu la déplaces.</div>
+    </article>
+
+    <article class="widget c1">
+        <h3><span class="ico"></span> Catégorie <span class="tag ok">Aucune config</span></h3>
+        <p>Le widget le plus configurable du lot : un dossier de liens qui peut se comporter comme une simple liste… ou comme un <b>mini-dashboard dans le dashboard</b>, où tu places chaque tuile exactement où tu veux.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>Aucun</dd>
+
+            <dt>3 vues</dt><dd>
+                <code></code> <b>Liste</b> — une ligne par lien, avec sa description. Organisée en sections.<br>
+                <code>▦</code> <b>Grille</b> — tuiles à favicons qui se rangent automatiquement. Organisée en sections.<br>
+                <code></code> <b>Libre</b> — la grille du mini-dashboard : <b>tu décides de la position et de la taille de chaque tuile</b>.<br>
+                La vue est mémorisée par bloc.
+            </dd>
+        </dl>
+
+        <h4 style="margin:18px 0 6px;color:var(--blue)">La vue Libre en détail</h4>
+        <dl>
+            <dt>Placement</dt><dd>En mode édition, la trame de la grille apparaît. <b>Glisse une tuile</b> sur la case voulue. Si la case est déjà prise, les deux tuiles <b>échangent leur place</b> plutôt que de se superposer.</dd>
+            <dt>Taille</dt><dd>Le bouton <code>⤢</code> au survol fait défiler les formats : 1×1 → 2×1 → 2×2 → 1×2. L'agrandissement est refusé s'il sortirait de la grille ou écraserait une voisine. Les tuiles larges affichent aussi la description.</dd>
+            <dt>Colonnes</dt><dd>De 2 à 8, réglables avec <code>−</code> / <code>+</code>. Redimensionner la carte elle-même élargit les colonnes proportionnellement.</dd>
+            <dt>Placement initial</dt><dd>Un lien sans position se voit attribuer <b>la première case libre</b>, de gauche à droite puis de haut en bas. Un placement existant n'est jamais réécrit.</dd>
+            <dt>Sections</dt><dd><b>Ignorées dans cette vue</b> : tous les liens du bloc vivent dans la même grille. Elles restent actives en vue Liste et Grille — changer de vue ne perd rien.</dd>
+            <dt>Recherche</dt><dd>Les tuiles non concordantes sont <b>estompées</b>, pas retirées : ta mise en page ne bouge pas pendant que tu filtres.</dd>
+        </dl>
+
+        <h4 style="margin:18px 0 6px;color:var(--blue)">Commun aux trois vues</h4>
+        <dl>
+            <dt>Sections</dt><dd>Un bloc peut contenir plusieurs groupes (« Prod » / « Test »). En mode édition : <code>+ Section</code> pour en créer, titre modifiable directement, <code>X</code> pour supprimer.</dd>
+            <dt>Icônes</dt><dd>Champ emoji vide → le <b>favicon du site est récupéré automatiquement</b> par le serveur (cache 24 h). Un emoji renseigné l'emporte.</dd>
+            <dt>Descriptions</dt><dd>Sous-titre optionnel par lien, affiché en vue Liste et sur les tuiles larges.</dd>
+            <dt>Réordonner</dt><dd>En vues Liste et Grille, les liens se déplacent au glisser-déposer, y compris d'une section à l'autre.</dd>
+            <dt>Recherche interne</dt><dd>À partir de 6 liens (hors mode édition). Cherche dans le nom, la description et l'URL.</dd>
+            <dt>Recherche globale</dt><dd>Les liens sont indexés par la barre de recherche du dashboard, préfixés d'un <code>↳</code>.</dd>
+            <dt>Compatibilité</dt><dd>Les catégories créées avant cette refonte sont <b>migrées automatiquement</b> au premier affichage.</dd>
+        </dl>
+        <div class="tip"><b>Cas d'usage type :</b> une catégorie « Homelab » en vue Libre, 4 colonnes, avec Proxmox en 2×2 au centre et les services secondaires en 1×1 autour. Tu reconstruis exactement la disposition que tu as en tête, dans une seule carte.</div>
+    </article>
+
+    <article class="widget c1">
+        <h3><span class="ico"></span> Signets <span class="tag ok">Aucune config</span></h3>
+        <p>Une grille de raccourcis compacte, chacun affiché avec le vrai favicon du site. Beaucoup plus dense que des cartes « Lien Simple » individuelles.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>Aucun (à la création)</dd>
+            <dt>Ajouter</dt><dd>En mode <code>Éditer</code> : un nom + une URL, puis <code>+</code>. Le <code>✕</code> rouge supprime.</dd>
+            <dt>Favicons</dt><dd>Récupérés par <b>ton serveur</b>, jamais par le navigateur : il lit la balise <code>&lt;link rel="icon"&gt;</code> de la page, sinon retombe sur <code>/favicon.ico</code>. Cache de 24 h.</dd>
+            <dt>Repli</dt><dd>Si aucune icône n'est trouvée, une pastille colorée avec l'initiale du domaine est générée (la couleur est dérivée du nom, donc stable).</dd>
+            <dt>Sécurité</dt><dd>Les favicons au format SVG sont <b>refusés</b> : servis en same-origin, un SVG malveillant deviendrait une faille XSS. PNG, ICO, JPEG, GIF et WebP sont acceptés (256 Ko max).</dd>
+        </dl>
+    </article>
+
+    <!-- ============================= CATÉGORIE 2 ============================= -->
+    <h2 class="cat c2">Catégorie 2 — Supervision locale</h2>
+    <p class="cat-note">Ces widgets lisent l'état de ta machine ou de ton réseau. Certains demandent un module npm supplémentaire.</p>
+
+    <article class="widget c2">
+        <h3><span class="ico"></span> SysInfo Hôte <span class="tag ok">Aucune config</span></h3>
+        <p>Charge CPU et RAM du serveur qui héberge OSM-Dashboard, avec barres de progression. Affiche aussi le nom d'hôte, l'OS et l'uptime.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>Aucun</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/sysinfo</code> — module <code>os</code> natif de Node, aucune dépendance</dd>
+            <dt>Rafraîchissement</dt><dd>Toutes les 15 s (cache serveur de 10 s)</dd>
+            <dt>Calcul CPU</dt><dd><code>loadavg(1 min) / nombre de cœurs</code>. Sur Windows, <code>loadavg()</code> renvoie toujours 0 : la barre CPU restera à 0 % (le widget le signale explicitement).</dd>
+            <dt>Sparklines</dt><dd>Le serveur échantillonne CPU et RAM <b>toutes les 30 s en continu</b> et garde 1 h glissante (120 points). La courbe est donc déjà pleine à l'ouverture de la page, sans attendre.</dd>
+            <dt>Seuils</dt><dd>La barre passe en jaune à 75 %, en rouge à 90 %.</dd>
+        </dl>
+    </article>
+
+    <article class="widget c2">
+        <h3><span class="ico"></span> Disques <span class="tag ok">Aucune config</span></h3>
+        <p>Espace libre par point de montage, avec une barre par disque. Les plus remplis sont affichés en premier.</p>
+        <dl>
+            <dt>Champ URL</dt><dd><b>Optionnel</b> — une liste de montages séparés par des virgules : <code>/,/mnt/data</code>. Laisse vide pour une détection automatique.</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/disks</code> — via <code>fs.statfs</code>, <b>natif Node, aucune dépendance</b></dd>
+            <dt>Détection auto</dt><dd>Linux : lecture de <code>/proc/mounts</code>, en ne gardant que les vrais périphériques bloc et les FS réseau (ZFS, NFS, CIFS…). Windows : énumération des lettres de lecteur.</dd>
+            <dt>Filtrage</dt><dd>Les montages sous 1 Go sont ignorés (bind-mounts, squashfs, images en lecture seule) — sinon la liste serait noyée sous le bruit.</dd>
+            <dt>Espace libre</dt><dd>Basé sur <code>bavail</code> : l'espace réellement disponible pour un utilisateur <b>non-root</b>. C'est pour ça que « libre + utilisé » peut être légèrement inférieur au total (réserve root, typiquement 5 % en ext4).</dd>
+            <dt>Cache</dt><dd>30 s</dd>
+        </dl>
+    </article>
+
+    <article class="widget c2">
+        <h3><span class="ico"></span> Docker <span class="tag dep">npm install dockerode</span></h3>
+        <p>Liste tes conteneurs Docker avec leur état (actif / arrêté), leur statut (« Up 2 days ») et leur image.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>Aucun</dd>
+            <dt>Prérequis</dt><dd><code>npm install dockerode</code></dd>
+            <dt>Endpoint</dt><dd><code>GET /api/docker</code> — lit le socket Docker</dd>
+            <dt>Socket</dt><dd><code>/var/run/docker.sock</code> par défaut, surchargeable via <code>DOCKER_SOCKET</code></dd>
+            <dt>Rafraîchissement</dt><dd>Toutes les 15 s (cache serveur de 5 s)</dd>
+        </dl>
+        <div class="tip"><b>Erreur « Accès refusé au socket Docker » ?</b> L'utilisateur qui lance <code>node server.js</code> doit appartenir au groupe docker :
+        <code>sudo usermod -aG docker $USER</code>, puis <b>déconnecte-reconnecte-toi</b> (le changement de groupe n'est pas immédiat).<br>
+        <b>OSM-Dashboard dans un conteneur ?</b> Monte le socket : <code>-v /var/run/docker.sock:/var/run/docker.sock</code>.</div>
+    </article>
+
+    <article class="widget c2">
+        <h3><span class="ico"></span> Supervision SNMP <span class="tag dep">npm install net-snmp</span></h3>
+        <p>Interroge un switch, un routeur ou un pare-feu en SNMP v2c : nom de l'équipement, uptime, et le <b>débit réel</b> de chaque interface (calculé entre deux relevés de compteurs).</p>
+        <dl>
+            <dt>Champ URL</dt><dd>L'IP ou le nom d'hôte de l'équipement : <code>192.168.1.1</code></dd>
+            <dt>Prérequis</dt><dd><code>npm install net-snmp</code></dd>
+            <dt>Endpoint</dt><dd><code>GET /api/snmp?host=...</code></dd>
+            <dt>Communauté</dt><dd>Variable <code>SNMP_COMMUNITY</code> (défaut : <code>public</code>). Elle reste <b>côté serveur</b> : le navigateur ne la voit jamais.</dd>
+            <dt>OID utilisés</dt><dd><code>sysName</code>, <code>sysUpTime</code>, puis la table <code>ifTable</code> (ifDescr, ifOperStatus, ifInOctets, ifOutOctets)</dd>
+            <dt>Réseau</dt><dd>UDP port 161 vers l'équipement. Le SNMP visant le LAN, les IP privées sont autorisées ici (contrairement aux widgets web).</dd>
+        </dl>
+        <div class="tip"><b>Pourquoi « … » à la place du débit ?</b> Un débit se calcule entre <b>deux</b> relevés. Le premier affichage montre <code>…</code>, le suivant (15 s plus tard) donne les Mbps.<br>
+        <b>Rien ne s'affiche ?</b> Vérifie que le SNMP est activé sur l'équipement, que l'UDP/161 n'est pas filtré, et que la communauté correspond.</div>
+    </article>
+
+    <article class="widget c2">
+        <h3><span class="ico"></span> Moniteur Ping <span class="tag ok">Aucune config</span></h3>
+        <p>Vérifie la disponibilité d'un service et affiche un voyant vert pulsant (en ligne) ou rouge (hors ligne), avec le code HTTP et le temps de réponse.</p>
+        <dl>
+            <dt>Champ URL</dt><dd><code>https://mon-service.fr</code> — une URL, pas une IP nue (le test est une requête HTTP, pas un ping ICMP)</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/ping?url=...</code> — timeout de 3 s</dd>
+            <dt>Verdict</dt><dd>« En ligne » si le code HTTP est &lt; 400. Une redirection 3xx compte comme en ligne.</dd>
+        </dl>
+        <div class="tip"><b>Tu supervises une machine du LAN ?</b> Le serveur bloque par défaut les adresses privées (protection anti-SSRF).
+        Autorise-les avec <code>ALLOW_PRIVATE_NET=1</code>, ou mieux, liste précisément tes cibles :
+        <code>OUTBOUND_ALLOWLIST=nas.lan,192.168.1.10</code>.</div>
+    </article>
+
+    <!-- ============================= CATÉGORIE 3 ============================= -->
+    <h2 class="cat c3">Catégorie 3 — Services externes</h2>
+    <p class="cat-note">Ces widgets sortent sur Internet. <b>Tous les appels partent du serveur</b>, jamais du navigateur : tes URL de flux et ton IP ne fuitent chez aucun tiers.</p>
+
+    <article class="widget c3">
+        <h3><span class="ico"></span> Flux RSS <span class="tag ok">Aucune clé</span></h3>
+        <p>Lecteur de flux universel : les 8 derniers articles, avec leur date. Compatible RSS 2.0, Atom et RDF.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>L'URL du flux : <code>https://exemple.fr/feed/</code></dd>
+            <dt>Endpoint</dt><dd><code>GET /api/rss?url=...</code> — parseur XML maison, <b>aucune dépendance npm</b></dd>
+            <dt>Cache</dt><dd>5 minutes côté serveur</dd>
+            <dt>Affichage</dt><dd>Titre, résumé sur deux lignes, et <b>date relative</b> (« il y a 2 h »). Les articles de moins de 24 h sont marqués d'un liseré et d'une pastille.</dd>
+            <dt>Confidentialité</dt><dd>Le flux est récupéré et parsé par <b>ton</b> serveur. La version précédente passait par <code>rss2json.com</code>, qui voyait donc toutes tes URL de flux.</dd>
+        </dl>
+        <div class="tip"><b>« Ce n'est pas un flux RSS/Atom » ?</b> Tu as probablement donné l'URL de la page d'accueil du site. Cherche l'icône RSS ou essaie <code>/feed</code>, <code>/rss</code>, <code>/atom.xml</code>.</div>
+    </article>
+
+    <article class="widget c3">
+        <h3><span class="ico"></span> Alertes CVE <span class="tag ok">Aucune clé</span></h3>
+        <p>Veille sécurité. Contrairement à un lecteur RSS ordinaire, ce widget <b>déduit la gravité</b> de chaque publication et la code visuellement — parce qu'une liste de vingt liens bleus ne permet pas de distinguer une faille activement exploitée d'un avis mineur.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>Prérempli sur les avis du CERT-FR : <code>https://www.cert.ssi.gouv.fr/avis/feed/</code><br>
+            Alertes uniquement (plus rares, plus graves) : <code>/alerte/feed/</code>. N'importe quel flux de sécurité fonctionne.</dd>
+
+            <dt>Gravité</dt><dd>Quatre niveaux, avec une barre de couleur en bord de ligne :
+            <b>Critique</b> (exploitation active, zero-day) · <b>Élevée</b> (exécution de code à distance, élévation de privilèges) · <b>Moyenne</b> (déni de service, XSS, injection) · <b>Info</b>.</dd>
+
+            <dt>Comment elle est déduite</dt><dd>Deux signaux se combinent : le <b>vocabulaire</b> du titre et du résumé, et le <b>type de publication CERT-FR</b>. Une « alerte » (référence <code>ALE</code>) concerne par définition une faille exploitée ou imminente : elle <b>ne descend jamais sous « élevée »</b>, même formulée platement. Un simple « avis » (<code>AVI</code>) suit le vocabulaire.</dd>
+
+            <dt>Filtre</dt><dd>Le bandeau du haut compte les publications par gravité. Clique une pastille pour n'afficher que ce niveau, reclique pour retirer le filtre.</dd>
+
+            <dt>Informations affichées</dt><dd>Le <b>produit concerné</b> en évidence (le CERT-FR titre « Vulnérabilité dans X »), les <b>identifiants CVE</b> en badges, la référence CERT-FR, et une date relative (« il y a 2 h »). Les publications de moins de 24 h portent un badge <b>NOUVEAU</b>.</dd>
+
+            <dt>Endpoint</dt><dd><code>GET /api/rss?url=...</code> — même parseur maison que le widget RSS, avec l'enrichissement sécurité en plus. Cache de 5 minutes.</dd>
+        </dl>
+        <div class="tip"><b>La gravité est une heuristique</b>, pas un score officiel : elle est déduite du texte français du CERT-FR, pas d'un CVSS. Elle sert à trier d'un coup d'œil, pas à décider seule d'une mise en production.</div>
+    </article>
+
+    <article class="widget c3">
+        <h3><span class="ico"></span> GitHub <span class="tag ext">Token recommandé</span></h3>
+        <p>Les 6 derniers commits d'un dépôt public : auteur, message, date, lien direct vers le commit.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>Format <code>owner/repo</code> — par ex. <code>torvalds/linux</code>. Coller l'URL complète GitHub fonctionne aussi, elle est nettoyée automatiquement.</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/github?repo=owner/repo</code></dd>
+            <dt>Quota</dt><dd><b>60 requêtes/heure</b> sans token. Définis <code>GITHUB_TOKEN</code> (un <i>fine-grained token</i> en lecture seule suffit) pour passer à <b>5000/h</b>.</dd>
+            <dt>Cache</dt><dd>5 minutes — un dashboard avec 3 widgets GitHub consomme donc 36 requêtes/h, pas 3 par seconde.</dd>
+        </dl>
+        <div class="tip"><b>« Dépôt introuvable ou privé » ?</b> L'API n'expose que les dépôts publics sans token. Avec un <code>GITHUB_TOKEN</code> qui a la portée <code>repo</code>, tes dépôts privés deviennent visibles.</div>
+    </article>
+
+    <article class="widget c3">
+        <h3><span class="ico"></span> Horloge &amp; Météo <span class="tag ok">Aucune clé</span></h3>
+        <p>Grande horloge locale (mise à jour chaque seconde) et, si tu renseignes une ville, la météo courante : température, conditions et vent.</p>
+        <dl>
+            <dt>Champ URL</dt><dd><b>Optionnel</b> — un nom de ville : <code>Paris</code>, <code>Lyon</code>, <code>Tokyo</code>. Laisse vide pour une horloge seule.</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/weather?city=...</code> — géocodage puis relevé via <b>Open-Meteo</b> (gratuit, sans clé)</dd>
+            <dt>Cache</dt><dd>15 minutes</dd>
+            <dt>Ville ambiguë</dt><dd>Le premier résultat du géocodage est retenu. Précise le pays si besoin : <code>Bordeaux, France</code>.</dd>
+        </dl>
+    </article>
+
+    <article class="widget c3">
+        <h3><span class="ico"></span> Domain Monitor <span class="tag ok">Aucune clé</span></h3>
+        <p>Informations d'un nom de domaine : statut, date de création, date d'expiration et registrar. Une pastille <b>J-n</b> apparaît si le domaine expire dans moins de 30 jours.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>Le domaine nu : <code>github.com</code> (sans <code>https://</code>, sans chemin)</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/domain?domain=...</code></dd>
+            <dt>Source</dt><dd><b>RDAP</b> par défaut — le successeur standard du WHOIS, public et <b>sans clé API</b>. Si <code>WHOAPI_KEY</code> est définie, WhoAPI est utilisé à la place.</dd>
+            <dt>Cache</dt><dd>12 heures (ces données bougent très peu)</dd>
+        </dl>
+        <div class="tip"><b>Certains TLD échouent.</b> Tous les registres n'exposent pas de serveur RDAP public — c'est notamment le cas de plusieurs ccTLD européens dont le <code>.fr</code>. Les <code>.com</code>, <code>.net</code>, <code>.org</code>, <code>.io</code> et <code>.dev</code> fonctionnent. Pour couvrir le reste, ajoute une clé WhoAPI.</div>
+    </article>
+
+    <article class="widget c3">
+        <h3><span class="ico"></span> Public IP <span class="tag ok">Aucune clé</span></h3>
+        <p>Affiche l'adresse IP publique <b>du serveur</b> — donc celle de ta box, pas celle du navigateur.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>Aucun</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/publicip</code> — via ipify, cache de 30 min</dd>
+            <dt>Nuance</dt><dd>Si tu consultes ton OSM-Dashboard depuis ton téléphone en 4G, tu verras l'IP de <b>ta maison</b>, pas celle du mobile. C'est voulu : c'est celle qui est utile quand on auto-héberge.</dd>
+        </dl>
+    </article>
+
+    <article class="widget c3">
+        <h3><span class="ico"></span> Uptime Kuma <span class="tag ext">Instance requise</span></h3>
+        <p>Affiche les moniteurs d'une page de statut Uptime Kuma : état, latence, disponibilité sur 24 h, et la barre de battements caractéristique (les 20 derniers relevés).</p>
+        <dl>
+            <dt>Champ URL</dt><dd>L'URL <b>complète de la page de statut</b> : <code>https://kuma.exemple.fr/status/mon-slug</code></dd>
+            <dt>Prérequis</dt><dd>Une page de statut créée dans Kuma (<i>Status Pages → New Status Page</i>), avec les moniteurs que tu veux exposer.</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/kuma?url=...</code> — interroge <code>/api/status-page/{slug}</code> et <code>/api/status-page/heartbeat/{slug}</code></dd>
+            <dt>Authentification</dt><dd><b>Aucune.</b> L'API des pages de statut est publique — pas de clé ni de token à stocker dans OSM-Dashboard.</dd>
+            <dt>Couleurs</dt><dd>up · down · pending · maintenance</dd>
+            <dt>Cache</dt><dd>30 s</dd>
+        </dl>
+        <div class="tip"><b>« Page de statut introuvable » ?</b> Vérifie le <i>slug</i> — c'est le dernier segment de l'URL, pas le nom affiché de la page. Une page en mode brouillon n'est pas exposée non plus.<br>
+        <b>Kuma sur ton LAN ?</b> Même contrainte anti-SSRF que le Moniteur Ping : <code>OUTBOUND_ALLOWLIST=kuma.local</code>.</div>
+    </article>
+
+    <article class="widget c3">
+        <h3><span class="ico"></span> StatPing <span class="tag ext">Instance requise</span></h3>
+        <p>Se connecte à ton instance StatPing et affiche chaque service surveillé : état, latence, taux de disponibilité sur 24 h.</p>
+        <dl>
+            <dt>Champ URL</dt><dd>L'URL racine de ton instance : <code>https://status.mondomaine.fr</code> (le serveur ajoute <code>/api/services</code>)</dd>
+            <dt>Prérequis</dt><dd>Une instance <a href="https://github.com/statping-ng/statping-ng" target="_blank" rel="noopener" style="color:var(--blue)">StatPing-ng</a> fonctionnelle</dd>
+            <dt>Endpoint</dt><dd><code>GET /api/statping?url=...</code> — le serveur fait proxy pour contourner le CORS</dd>
+            <dt>Latence</dt><dd>StatPing renvoie des microsecondes ; OSM-Dashboard convertit en millisecondes.</dd>
+        </dl>
+        <div class="tip"><b>Instance sur ton LAN ?</b> Même contrainte anti-SSRF que le Moniteur Ping : ajoute <code>ALLOW_PRIVATE_NET=1</code> ou renseigne <code>OUTBOUND_ALLOWLIST</code>.</div>
+    </article>
+
+    <p class="empty" id="empty">Aucun widget ne correspond à ce filtre.</p>
+
+    <!-- ============================= ANNEXES ============================= -->
+        <article class="widget c1">
+        <h3><span class="ico"></span> Cartographie <span class="tag ok">Aucune config</span></h3>
+        <p>Un <b>annuaire d'outils</b> organisé en catégories : clique une catégorie (« Bases de données <b>17</b> ») et elle s'ouvre sur une grille de fiches. Chaque fiche porte un nom (cliquable), une description, des <b>tags</b>, et une <b>commande copiable</b> en un clic (<code>redis-cli</code>, <code>docker run…</code>).</p>
+        <dl>
+            <dt>Remplissage</dt><dd>À la main, en mode édition : <code>+ Catégorie</code>, puis le formulaire de fiche dans la catégorie ouverte. Le crayon <code>✎</code> sur une fiche la recharge dans le formulaire pour la modifier.</dd>
+            <dt>Recherche</dt><dd>À partir de 5 fiches. Elle balaie <b>tout l'annuaire</b> — noms, descriptions, tags et noms de catégories — et affiche les résultats à plat avec leur catégorie d'origine.</dd>
+            <dt>Icônes</dt><dd>Emoji, ou favicon du site récupéré automatiquement si une URL est renseignée.</dd>
+            <dt>Cas d'usage</dt><dd>Cartographier les outils d'une équipe : bases de données, CI/CD, observabilité… Une carte par domaine, ou une seule grande carte à onglets de catégories.</dd>
+        </dl>
+    </article>
+
+    <h2 class="cat">Alertes</h2>
+    <article class="widget">
+        <p><b>Principe :</b> les alertes se basent sur les widgets <b>déjà posés</b> sur ton dashboard. Pas de configuration en double — si tu n'as pas de widget Docker, il n'y a pas d'alerte Docker. Réglages → section <code>Alertes</code>.</p>
+
+        <h4 style="margin:16px 0 6px;color:var(--blue)">Quelles alertes ?</h4>
+        <dl>
+            <dt>Disque</dt><dd>Au-delà d'un taux de remplissage (défaut : <b>90 %</b>). Critique à partir de 95 %.</dd>
+            <dt>Mémoire</dt><dd>Au-delà d'un taux d'utilisation (défaut : <b>90 %</b>).</dd>
+            <dt>CPU</dt><dd><b>Désactivée par défaut</b> : une pointe de charge passagère est normale et générerait du bruit. Jamais déclenchée sous Windows, où <code>loadavg()</code> vaut toujours 0.</dd>
+            <dt>Docker</dt><dd>Tout conteneur qui n'est pas <code>running</code>. Critique s'il est <code>exited</code>.</dd>
+            <dt>Ping · Kuma · StatPing</dt><dd>Tout service injoignable ou hors ligne. Toujours critique.</dd>
+            <dt>Domaine</dt><dd>À J-n avant expiration (défaut : <b>30 j</b>). Critique sous 7 jours.</dd>
+            <dt>Échéances</dt><dd>À J-n avant la date (défaut : <b>7 j</b>). Critique une fois dépassée. Aucune requête réseau : la donnée est déjà dans ta config.</dd>
+        </dl>
+
+        <h4 style="margin:16px 0 6px;color:var(--blue)">Comment être prévenu ?</h4>
+        <dl>
+            <dt>Bannière</dt><dd>En haut du dashboard, avec la pastille de la cloche . Rien à installer, actif par défaut.</dd>
+            <dt>Navigateur</dt><dd>Notifications système, même quand l'onglet est en arrière-plan. Demande une autorisation explicite. Une alerte déjà notifiée ne l'est pas deux fois ; si elle se résout puis revient, elle re-notifie.</dd>
+            <dt>Webhook</dt><dd>Le <b>serveur</b> envoie — donc ça fonctionne <b>même si aucun onglet n'est ouvert</b>. Format détecté automatiquement : <b>Discord</b> (<code>{content}</code>), <b>Slack</b> (<code>{text}</code>), ou JSON générique compatible <b>ntfy, Gotify, n8n, Home Assistant</b>. Bouton <code>Tester</code> pour vérifier.<br>
+            Vérifié toutes les 60 s, et <b>seules les alertes nouvelles</b> partent : pas de spam toutes les minutes.</dd>
+        </dl>
+        <div class="tip"><b>Webhook vers un service de ton LAN</b> (ntfy auto-hébergé…) ? Il est soumis à la protection anti-SSRF comme le reste : ajoute-le à <code>OUTBOUND_ALLOWLIST</code>.</div>
+    </article>
+
+    <h2 class="cat">Édition</h2>
+    <article class="widget">
+        <dl>
+            <dt>Modifier un widget</dt><dd>En mode édition, le bouton <code></code> dans la barre bleue rouvre les champs (icône, titre, description, URL) préremplis. Changer l'URL vide le cache du widget : les nouvelles données arrivent tout de suite.</dd>
+            <dt>Réordonner les pages</dt><dd>En mode édition, <b>glisse un onglet</b> sur un autre : la page prend sa place. L'ordre est enregistré.</dd>
+            <dt>Trier la veille</dt><dd>Les widgets <b>CVE</b> (Récents / Gravité) et <b>RSS</b> (Récents / A→Z) ont un sélecteur de tri en haut à droite, en plus du filtre de gravité du CVE.</dd>
+        </dl>
+    </article>
+
+    <h2 class="cat">Pages Kanban</h2>
+    <article class="widget">
+        <p>Une page peut être un <b>tableau Kanban</b> (type Trello) occupant tout l'écran, au lieu d'une grille de widgets. À la création d'une page, choisis « Kanban » pour ce mode.</p>
+        <dl>
+            <dt>Colonnes</dt><dd>Trois colonnes par défaut (À faire, En cours, Terminé). En mode édition : renomme une colonne en cliquant son titre, ajoute-en avec « + Colonne », supprime avec la croix.</dd>
+            <dt>Cartes</dt><dd>« + Carte » en bas d'une colonne pour en créer une. <b>Double-clic</b> sur une carte pour modifier son texte. La croix la supprime.</dd>
+            <dt>Déplacement</dt><dd>Glisse une carte d'une colonne à l'autre, ou réordonne-la dans sa colonne — la position est enregistrée aussitôt.</dd>
+            <dt>À noter</dt><dd>Une page Kanban n'accueille pas de widgets classiques, et inversement. Crée des pages distinctes selon l'usage. Tout est stocké dans ta configuration (export/import compris).</dd>
+        </dl>
+    </article>
+
+    <h2 class="cat">Mur de supervision et Cockpit Suite OSM</h2>
+    <article class="widget">
+        <p>Deux pages plein écran d'agrégation, qui rassemblent des données déjà présentes ailleurs.</p>
+        <dl>
+            <dt>Mur de supervision (NOC)</dt><dd>Affiche en grand tous tes moniteurs — Ping, Uptime Kuma, StatPing, SNMP, Disques, Docker, IP publique — <b>collectés automatiquement</b> sur toutes tes pages de widgets. Chaque tuile indique sa page d'origine. En mode édition, « + Ajouter un moniteur » permet d'ajouter des cibles propres au mur. Idéal pour un écran mural.</dd>
+            <dt>Cockpit Suite OSM</dt><dd>Les cinq outils de la suite (ITAM, INCIDENT, GRC, RISQUE, BDC) côte à côte, chacun avec ses indicateurs en direct. « Configurer » (mode édition) fixe l'URL et le jeton de chaque outil. Sans configuration, chaque carte reste en mode lien enrichi, comme les widgets Suite OSM.</dd>
+        </dl>
+    </article>
+
+    <h2 class="cat">Pages Calendrier et Tableau blanc</h2>
+    <article class="widget">
+        <p>Deux autres types de page plein écran, au choix à la création d'une page.</p>
+        <dl>
+            <dt>Calendrier</dt><dd>Une vue mensuelle navigable (mois précédent / suivant / aujourd'hui). Clique un jour pour voir ses événements dans le panneau latéral et en ajouter, avec un titre et une couleur. Les événements du mois s'affichent directement dans les cases.</dd>
+            <dt>Tableau blanc</dt><dd>Une surface libre où déposer des notes. « + Note » en crée une ; glisse-la par sa barre supérieure pour la déplacer ; écris directement dedans ; la pastille de couleur fait défiler quelques teintes. Positions et textes sont enregistrés.</dd>
+            <dt>À noter</dt><dd>Comme le Kanban, ces pages occupent tout l'écran et n'accueillent pas de widgets classiques. Tout est stocké dans ta configuration (export/import compris).</dd>
+        </dl>
+    </article>
+
+    <h2 class="cat">Suite OSM</h2>
+    <article class="widget">
+        <p>Cinq widgets affichent les indicateurs des autres outils de la suite (ITAM, INCIDENT, GRC, RISQUE, BDC) directement sur le tableau de bord. Ils fonctionnent en deux modes, sans que tu aies à changer de widget :</p>
+        <dl>
+            <dt>Mode lien enrichi (par défaut)</dt><dd>Sans configuration, le widget affiche l'état de l'outil et un bouton pour l'ouvrir. Utile tout de suite, même si l'outil n'expose pas encore d'API.</dd>
+            <dt>Mode live</dt><dd>Renseigne l'URL de l'outil et, si besoin, un jeton de lecture (bouton Modifier du widget). Le dashboard interroge alors <code>GET /api/summary</code> de l'outil et affiche ses indicateurs en direct, colorés par niveau (vert / bleu / orange / rouge).</dd>
+            <dt>Contrat attendu côté outil</dt><dd>L'outil doit répondre à <code>GET {url}/api/summary</code> par <code>{ "metrics": [{ "label", "value", "level" }], "status" }</code>. Le jeton, s'il est fourni, est envoyé en en-tête <code>X-OSM-Token</code>. Voir <code>lib/osm-suite.js</code> pour le contrat complet.</dd>
+            <dt>Réseau interne</dt><dd>Les outils OSM tournent en local (ports 3001 à 3005). La protection anti-SSRF bloque les adresses internes par défaut : pour les autoriser, ajoute leur hôte à <code>OUTBOUND_ALLOWLIST</code> ou active <code>ALLOW_PRIVATE_NET=1</code>. Le widget te le rappelle si une adresse est bloquée.</dd>
+        </dl>
+    </article>
+
+    <h2 class="cat">Mobile</h2>
+    <article class="widget">
+        <p>Sous <b>900 px</b> de large, le canvas en positionnement libre serait inutilisable : les cartes s'<b>empilent verticalement</b> en pleine largeur, dans l'ordre de lecture du canvas (haut→bas, puis gauche→droite). Ta mise en page desktop n'est pas modifiée — elle est simplement ignorée à l'affichage.</p>
+        <dl>
+            <dt>Lecture seule</dt><dd>Le mode édition est désactivé : déplacer et redimensionner n'a pas de sens dans une pile. La mise en page se fait sur écran large.</dd>
+            <dt>Interaction</dt><dd>Tout le reste fonctionne : cocher une tâche, ajouter une échéance, filtrer une catégorie, consulter les alertes.</dd>
+            <dt>Kiosque</dt><dd>Reste disponible, utile pour une tablette murale.</dd>
+            <dt>Bascule</dt><dd>Redimensionner la fenêtre au-delà du seuil redessine automatiquement le dashboard.</dd>
+        </dl>
+    </article>
+
+    <h2 class="cat">Utilisateurs & rôles</h2>
+    <article class="widget">
+        <p>Le dashboard est <b>partagé</b> : tout le monde voit la même chose, et les rôles décident qui peut le modifier. Réglages → <code>Utilisateurs</code> (visible uniquement pour les administrateurs).</p>
+        <dl>
+            <dt>Administrateur</dt><dd>Tout, plus la création et la gestion des comptes.</dd>
+            <dt>Éditeur</dt><dd>Modifie le dashboard (widgets, thème, alertes), mais ne touche pas aux comptes.</dd>
+            <dt>Lecteur</dt><dd>Consultation seule. Le bouton « Éditer » disparaît, et le serveur <b>refuse</b> toute écriture — même en forgeant la requête à la main.</dd>
+            <dt>Accès système</dt><dd>Case à cocher indépendante du rôle. Les widgets <b>Docker, SysInfo, SNMP et Disques</b> exposent les noms de tes conteneurs, ton nom d'hôte, ton OS. Ils sont <b>fermés aux lecteurs par défaut</b> ; ouvre-les au cas par cas. Les alertes correspondantes sont filtrées de la même façon.</dd>
+        </dl>
+
+        <h4 style="margin:16px 0 6px;color:var(--blue)">Garde-fous</h4>
+        <dl>
+            <dt>Anti-verrouillage</dt><dd>Impossible de supprimer, désactiver ou rétrograder le <b>dernier administrateur</b>. Impossible de changer son propre rôle, ni de supprimer son propre compte. Sans ces règles, on se retrouve enfermé dehors de son propre dashboard.</dd>
+            <dt>Révocation immédiate</dt><dd>Changer un rôle, un mot de passe, ou désactiver un compte <b>coupe instantanément toutes ses sessions ouvertes</b>. Sans ça, rétrograder quelqu'un ne prendrait effet qu'à sa prochaine connexion — il garderait ses droits pendant 24 h.</dd>
+            <dt>Application côté serveur</dt><dd>Les rôles sont vérifiés sur <b>chaque route</b>, pas seulement dans l'interface. Masquer un bouton ne protège rien.</dd>
+            <dt>Mots de passe</dt><dd>Hachés en scrypt, 8 caractères minimum, jamais renvoyés par l'API. Un utilisateur change le sien depuis <code>Mon compte</code> (l'ancien est exigé) ; un admin peut le réinitialiser sans le connaître.</dd>
+        </dl>
+
+        <h4 style="margin:16px 0 6px;color:var(--blue)">Migration</h4>
+        <p>Au premier démarrage, le compte administrateur est créé automatiquement à partir de <code>OSM_USER</code> et <code>OSM_PASS_HASH</code>, puis stocké dans <code>users.json</code>. Les installations existantes continuent de fonctionner sans rien changer. Ensuite, tout se gère depuis l'interface.</p>
+    </article>
+
+    <h2 class="cat">Intégration (Iframe, Média, PDF)</h2>
+    <article class="widget">
+        <dl>
+            <dt>Lecteur Média</dt><dd>Colle simplement l'URL de partage : <code>youtube.com/watch?v=…</code>, <code>youtu.be/…</code>, un lien Spotify ou Vimeo. Le widget la convertit en lien intégrable. Les paramètres (horodatage <code>t=</code>) sont préservés, le pistage (<code>si=</code>) est retiré. YouTube passe par le domaine <code>youtube-nocookie.com</code>.</dd>
+            <dt>Iframe</dt><dd>Intègre n'importe quelle page. <b>Attention :</b> beaucoup de sites refusent d'être affichés dans une iframe (en-tête <code>X-Frame-Options: DENY</code>, imposé par le site lui-même) — la zone reste alors blanche, et ce n'est pas contournable côté dashboard. Un lien <b>« ↗ Ouvrir dans un onglet »</b> apparaît au survol pour ces cas. Les grands services (Google, la plupart des réseaux sociaux, les banques) sont dans ce cas ; un service auto-hébergé s'intègre généralement sans problème.</dd>
+            <dt>Lecteur PDF</dt><dd>URL <b>directe</b> vers le fichier <code>.pdf</code>. Deux cas fréquents où « ça ne marche pas » sont désormais gérés : un partage <b>Google Drive</b> (lien <code>/view</code>) est converti en aperçu intégrable, et un lien <b>Dropbox</b> est forcé en téléchargement direct. Un PDF servi en <code>http://</code> sur un dashboard en <code>https://</code> est refusé par le navigateur (mixed content) : le widget l'indique et propose un lien pour l'ouvrir. Comme pour l'iframe, un hébergeur peut interdire l'intégration — un lien « ↗ Ouvrir » apparaît alors au survol.</dd>
+        </dl>
+    </article>
+
+    <h2 class="cat">Variables d'environnement</h2>
+    <article class="widget">
+        <dl>
+            <dt>OSM_USER</dt><dd>Nom d'utilisateur (défaut : <code>admin</code>)</dd>
+            <dt>OSM_PASS_HASH</dt><dd><b>Obligatoire en production.</b> Génère-le : <code>node server.js --hash "monMotDePasse"</code></dd>
+            <dt>OSM_DATA_DIR</dt><dd>Dossier des fichiers d'état (config, comptes, sessions). <code>/data</code> en conteneur, dossier du projet sinon</dd>
+            <dt>SESSION_SECRET</dt><dd><b>Obligatoire en production.</b> <code>node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"</code></dd>
+            <dt>TRUST_PROXY</dt><dd><code>1</code> si OSM-Dashboard est derrière nginx / Traefik en HTTPS</dd>
+            <dt>ALLOW_PRIVATE_NET</dt><dd><code>1</code> pour autoriser ping / StatPing / RSS vers le réseau local</dd>
+            <dt>OUTBOUND_ALLOWLIST</dt><dd>Liste blanche d'hôtes, séparés par des virgules — plus sûr que la variable ci-dessus</dd>
+            <dt>GITHUB_TOKEN</dt><dd>Token GitHub : quota 60/h → 5000/h</dd>
+            <dt>DOCKER_SOCKET</dt><dd>Chemin du socket (défaut : <code>/var/run/docker.sock</code>)</dd>
+            <dt>SNMP_COMMUNITY</dt><dd>Communauté SNMP v2c (défaut : <code>public</code>)</dd>
+            <dt>WHOAPI_KEY</dt><dd>Clé WhoAPI — facultative, RDAP est utilisé sinon</dd>
+        </dl>
+        <div class="tip">Les anciennes variables <code>DASHY_USER</code> / <code>DASHY_PASS_HASH</code> restent lues en repli : une installation existante n'a rien à changer. En Docker, voir le <code>README</code> pour les montages qui permettent aux widgets système de surveiller l'hôte.</div>
+    </article>
+
+    <h2 class="cat">Sauvegarde</h2>
+    <article class="widget">
+        <p>Toute la configuration tient dans <code>config.json</code>, à la racine du projet. Les boutons <code>Exporter</code> et <code>Importer</code> des Réglages te permettent de le télécharger et de le restaurer. À l'import, la structure est validée par le serveur : un fichier malformé est rejeté sans écraser ta config actuelle.</p>
+    </article>
+</main>
+
+<footer>OSM-Dashboard — documentation générée pour la version actuelle des widgets.</footer>
+
+<script>
+    // Filtre : masque les fiches qui ne correspondent pas au texte saisi.
+    const filter = document.getElementById('filter');
+    const widgets = [...document.querySelectorAll('.widget')];
+    const empty = document.getElementById('empty');
+
+    filter.addEventListener('input', () => {
+        const q = filter.value.trim().toLowerCase();
+        let visible = 0;
+
+        widgets.forEach(w => {
+            const match = !q || w.textContent.toLowerCase().includes(q);
+            w.style.display = match ? '' : 'none';
+            if (match) visible++;
+        });
+        // On masque aussi les titres de catégorie devenus vides.
+        document.querySelectorAll('h2.cat, .cat-note').forEach(h => {
+            h.style.display = q ? 'none' : '';
+        });
+        empty.style.display = visible ? 'none' : 'block';
+    });
+</script>
+</body>
+</html>

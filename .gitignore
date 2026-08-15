@@ -1,0 +1,9 @@
+node_modules/
+config.json
+config.json.tmp
+.env
+npm-debug.log*
+.DS_Store
+sessions.json
+users.json
+/data

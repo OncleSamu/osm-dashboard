@@ -1,0 +1,330 @@
+# OSM-Dashboard
+
+> Dashboard modulaire auto-hébergé. Fait partie de la suite OSM (port 3000). Voir `CONTEXTE-PROJET_OSM-DASHBOARD.md` pour les conventions de la suite.
+
+Tableau de bord modulaire, léger et auto-hébergé. 26 widgets rangés en 6 catégories, glisser-déposer libre sur un canvas, multi-pages, 16 thèmes, mode kiosque.
+
+---
+
+## Installation
+
+**Prérequis : Node.js 18.15 minimum** (le serveur utilise le `fetch` natif et `fs.statfs`, absents avant).
+
+```bash
+node -v          # doit afficher v18.x ou plus
+npm install
+node server.js
+```
+
+Ouvre **http://localhost:3000** → identifiants par défaut `admin` / `ChangeMoi123!`.
+
+> Ces identifiants sont pour le développement uniquement. Voir la section Sécurisation ci-dessous avant toute exposition.
+
+### Dépendances optionnelles
+
+`dockerode` et `net-snmp` sont installés automatiquement par `npm install`. Si leur compilation échoue, npm continue sans planter : les widgets Docker et SNMP afficheront simplement « Module absent », tout le reste fonctionne.
+
+Pour s'en passer volontairement : `npm install --omit=optional`
+
+---
+
+## Installation via Docker Compose
+
+La méthode recommandée pour l'auto-hébergement. Tout est isolé, et les données persistent dans un volume.
+
+```bash
+# 1. Récupère le projet, puis prépare la configuration
+cp .env.example .env
+
+# 2. Génère le secret de session et colle-le dans .env (SESSION_SECRET=...)
+docker run --rm node:22-slim node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+
+# 3. Génère le hash du mot de passe admin et colle-le dans .env (ADMIN_PASS_HASH=...)
+docker compose run --rm osm-dashboard node server.js --hash "TonMotDePasse"
+
+# 4. Démarre
+docker compose up -d
+```
+
+Accès sur `http://localhost:3000`. La config, les comptes et les sessions vivent dans le volume `osm-data` : ils survivent à `docker compose down` puis `up`.
+
+### Widgets système en conteneur
+
+Par défaut, un conteneur ne voit **que lui-même**. Pour surveiller la machine hôte, décommente les montages dans `docker-compose.yml` :
+
+| Widget | Montage à ajouter | Effet |
+|---|---|---|
+| **Docker** | `/var/run/docker.sock:/var/run/docker.sock:ro` | Liste les conteneurs de l'hôte |
+| **Disques** | `/:/host:ro` | Surveille les vrais volumes de l'hôte (chemins traduits automatiquement) |
+| **SysInfo** | *(non contournable simplement)* | Affiche « (conteneur) » : le module `os` de Node mesure le conteneur, pas l'hôte |
+
+> Le socket Docker donne accès à toute l'API Docker : ne l'ajoute qu'en confiance, et de préférence en lecture seule (`:ro`).
+
+### Derrière un reverse proxy HTTPS
+
+Ajoute `TRUST_PROXY=1` dans `.env` (nginx, Traefik, Caddy). Le cookie de session passe alors en `Secure`.
+
+---
+
+## Sécurisation (avant toute mise en production)
+
+Deux variables sont **obligatoires** en production — le serveur refuse de démarrer sans elles.
+
+```bash
+# 1. Générer le hash du mot de passe (scrypt)
+node server.js --hash "monMotDePasse"
+#    -> ADMIN_PASS_HASH=<sel hex>:<hash hex>
+
+# 2. Générer le secret de session
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Puis lance avec :
+
+```bash
+NODE_ENV=production \
+ADMIN_PASS_HASH='<sel>:<hash>' \
+SESSION_SECRET='...' \
+node server.js
+```
+
+> **Attention :** `NODE_ENV=production` active `cookie.secure`, donc le cookie de session **n'est transmis qu'en HTTPS**. En `http://localhost`, la connexion échouera — c'est voulu. Pour tester en local, reste en mode développement.
+
+Le mot de passe n'est jamais stocké en clair, la comparaison est à temps constant, et le login est limité à 5 tentatives par quart d'heure.
+
+---
+
+### Déploiement réel : trois pièges connus (WSL2 / Ubuntu)
+
+Enseignements du premier déploiement de la suite (CONVENTIONS §9.1), indépendants du code :
+
+1. **`package-lock.json` désynchronisé** → `npm ci` échoue et le build s'arrête. Après tout ajout ou retrait de dépendance, lancer `npm install --package-lock-only` dans la même itération.
+2. **`permission denied ... /var/run/docker.sock`** → l'utilisateur n'a pas accès au démon. Sous Docker Desktop, activer l'intégration WSL ; sinon `sudo usermod -aG docker $USER` puis rouvrir la session.
+3. **Projet sous `/mnt/c/...` (ou dossier OneDrive)** : les permissions Linux n'y sont pas réelles, le `chown` est sans effet, le conteneur non-root reçoit `EACCES`, et la synchronisation cloud peut corrompre les données. **Le projet doit vivre dans le système de fichiers Linux** (`~/osm/dashboard`).
+
+## Intégration à la suite OSM
+
+Le dashboard peut afficher les indicateurs des autres outils de la suite (ITAM, INCIDENT, GRC, RISQUE, BDC) via la catégorie de widgets « Suite OSM ».
+
+Pour qu'un widget passe en mode « live », l'outil source doit exposer :
+
+```
+GET {url}/api/summary
+```
+
+qui répond :
+
+```json
+{
+  "status": "ok",
+  "metrics": [
+    { "label": "Actifs", "value": 142, "level": "info" },
+    { "label": "Garanties expirées", "value": 3, "level": "warn" },
+    { "label": "Licences dépassées", "value": 1, "level": "crit" }
+  ]
+}
+```
+
+- `value` : un nombre (compteur) ou une chaîne courte (ex. `"78 %"`).
+- `level` : `ok`, `info`, `warn` ou `crit` (couleur du KPI).
+- Jeton facultatif : s'il est configuré dans le widget, il est envoyé en en-tête `X-OSM-Token`.
+
+Le contrat complet est dans `lib/osm-suite.js`. **Sans configuration, les widgets fonctionnent en mode « lien enrichi »** (raccourci vers l'outil) — aucun jeton n'est nécessaire pour commencer.
+
+> Les outils OSM tournent en réseau interne (ports 3001 à 3005). L'anti-SSRF bloque les adresses internes par défaut : autorise-les avec `OUTBOUND_ALLOWLIST` ou `ALLOW_PRIVATE_NET=1`.
+
+## Tests
+
+```bash
+npm test
+```
+
+164 tests, **zéro dépendance** (runner intégré de Node). Ils couvrent ce qui casse silencieusement :
+
+| Suite | Ce qui est vérifié |
+|---|---|
+| `ssrf.test.js` | Plages privées, IPv4 encapsulée en IPv6 (`::ffff:192.168.1.1`), DNS rebinding, réponse DNS mixte, liste blanche |
+| `validate.test.js` | La validation qui protège `config.json` d'une écriture corrompue |
+| `feed.test.js` | Parseur RSS/Atom : CDATA, entités, dates, XML tronqué |
+| `core.test.js` | Échappement XSS, `javascript:` neutralisé, **migration `children → sections`**, grille libre |
+| `alerts.test.js` | Seuils, règles désactivées, source en panne, tri des sévérités, clés stables |
+| `users.test.js` | Garde-fous anti-verrouillage, révocation de sessions, jamais de hash exposé |
+| `roles.test.js` | Requêtes forgées : un lecteur qui poste directement se prend un **403** |
+| `browser.test.js` | Collisions de scope entre `osm-core.js` et `app.js`, ordre des `<script>`, IDs du DOM |
+| `session-store.test.js` | Purge des expirées, survie au redémarrage, fichier corrompu |
+| `server.test.js` | Bout en bout : auth, cookies, en-têtes, fichiers sensibles non exposés |
+
+La logique pure vit dans `lib/` (serveur) et `public/osm-core.js` (partagé navigateur/Node) — c'est ce qui la rend testable sans démarrer le serveur ni un navigateur.
+
+---
+
+## Windows
+
+Trois particularités :
+
+| Point | Détail |
+|---|---|
+| **Variables d'env.** | Syntaxe PowerShell : `$env:NODE_ENV="production"` puis `node server.js` (le `VAR=x node ...` de Linux ne marche pas) |
+| **Docker** | Le socket Unix n'existe pas. Utilise le named pipe : `$env:DOCKER_SOCKET="//./pipe/docker_engine"`. Sous WSL2, préfère lancer OSM-Dashboard *dans* WSL. |
+| **CPU du SysInfo** | Restera à 0 %. `os.loadavg()` renvoie toujours `[0,0,0]` sous Windows — limite de Node, pas un bug. La RAM s'affiche correctement. |
+
+---
+
+## Arborescence
+
+Le serveur sert le statique depuis `./public`. **Cette séparation est importante** : `server.js`, `config.json` et `package.json` doivent rester à la racine, sinon ils deviennent téléchargeables par n'importe qui.
+
+```
+mon-dash/
+├── server.js            # serveur Express + API des widgets
+├── package.json
+├── config.json          # créé automatiquement au 1er lancement
+├── sessions.json        # sessions persistantes (créé automatiquement)
+├── users.json           # comptes (créé automatiquement)
+├── .env.example
+├── lib/                 # logique pure, testable sans serveur
+│   ├── ssrf.js          #   protection anti-SSRF
+│   ├── validate.js      #   validation de la config
+│   ├── feed.js          #   parseur RSS/Atom
+│   ├── alerts.js        #   moteur d'alertes (sources injectables)
+│   ├── users.js         #   comptes, rôles, garde-fous
+│   ├── password.js      #   hachage scrypt « <sel>:<hash> » + migration
+│   └── session-store.js #   store de sessions persistant
+├── test/                # 164 tests (runner natif de Node)
+└── public/              # servi statiquement
+    ├── index.html
+    ├── login.html
+    ├── docs.html        # documentation des widgets
+    ├── osm-core.js    # helpers purs, partagés avec les tests
+    ├── app.js           # logique du dashboard
+    └── style.css
+```
+
+---
+
+## Les 26 widgets
+
+La documentation détaillée (format du champ attendu, endpoint, cache, dépannage) est accessible depuis le bouton **Docs** de l'en-tête.
+
+**Plug & Play — aucune configuration**
+Lien Simple · Catégorie · Tableau Custom · Liste Custom · To-Do List · Post-it · Image · Iframe · Lecteur PDF · Lecteur Média (YouTube/Spotify) · **Échéances** · **Signets**
+
+**Supervision locale**
+SysInfo Hôte + sparklines (natif) · **Disques** (natif) · Docker (`dockerode`) · Supervision SNMP (`net-snmp`) · Moniteur Ping
+
+**Services externes** — tous proxifiés par le serveur, aucun appel depuis le navigateur
+Flux RSS (parseur maison) · Alertes CVE · GitHub · Horloge & Météo (Open-Meteo) · Domain Monitor (RDAP) · Public IP · **Uptime Kuma** · StatPing
+
+---
+
+## Utilisateurs & rôles
+
+Le dashboard est **partagé** ; les rôles décident qui peut le modifier. Le premier démarrage crée le compte admin depuis `ADMIN_USER` / `ADMIN_PASS_HASH` et le stocke dans `users.json` — ensuite, tout se gère depuis Réglages → **Utilisateurs**.
+
+| Rôle | Droits |
+|---|---|
+| **Administrateur** | Tout + gestion des comptes |
+| **Éditeur** | Modifie le dashboard, pas les comptes |
+| **Lecteur** | Consultation seule |
+
+**Accès système** — une permission séparée du rôle. Docker, SysInfo, SNMP et Disques exposent tes conteneurs, ton nom d'hôte, ton OS : ils sont **fermés aux lecteurs par défaut**, et les alertes correspondantes sont filtrées de la même façon.
+
+**Les garde-fous qui comptent :**
+- Impossible de supprimer, désactiver ou rétrograder le **dernier administrateur**, ni de changer son propre rôle.
+- Changer un rôle ou un mot de passe **coupe instantanément les sessions ouvertes** (sans ça, une rétrogradation ne prendrait effet qu'à la reconnexion).
+- Les rôles sont vérifiés **sur chaque route du serveur**, pas seulement dans l'interface.
+
+---
+
+## Alertes
+
+Réglages → **Alertes**. Elles se basent sur les widgets **déjà posés** : pas de configuration en double.
+
+**Quelles alertes** — disque plein, RAM saturée, CPU (désactivé par défaut, trop bruyant), conteneur Docker arrêté, service injoignable (Ping / Kuma / StatPing), domaine proche de l'expiration, échéance imminente. Chaque règle a un interrupteur et, quand c'est pertinent, un seuil.
+
+**Comment être prévenu** — bannière en haut du dashboard (par défaut), notifications du navigateur (autorisation requise), ou **webhook** : Discord, Slack, ntfy, Gotify… Le format est détecté depuis l'URL. Le webhook est envoyé **par le serveur**, donc il fonctionne même si aucun onglet n'est ouvert. Seules les alertes **nouvelles** sont envoyées — pas de spam.
+
+---
+
+## Mobile
+
+Sous 900 px, les cartes s'empilent verticalement dans l'ordre de lecture du canvas. Le mode édition est désactivé (déplacer/redimensionner n'a pas de sens dans une pile), tout le reste fonctionne.
+
+---
+
+## Raccourcis & modes
+
+| Touche | Action |
+|---|---|
+| `/` | Recherche globale |
+| `E` | Mode édition (déplacer / redimensionner / dupliquer) |
+| `K` | Mode kiosque |
+| `Échap` | Quitter le kiosque |
+
+**Mode édition** — chaque carte reçoit une barre d'outils : `⧉` dupliquer (copie profonde), `↗` envoyer vers une autre page, `` supprimer.
+
+**Mode kiosque** — plein écran, sans en-tête ni onglets, et **sans aucun contrôle d'écriture** (champs d'ajout, croix de suppression, bascules de vue). Pensé pour un écran mural.
+
+---
+
+## Variables d'environnement
+
+| Variable | Rôle |
+|---|---|
+| `ADMIN_USER` | Nom d'utilisateur (défaut : `admin`) |
+| `ADMIN_PASS_HASH` | **Obligatoire en prod.** Hash scrypt « <sel>:<hash> » du mot de passe (repli `DASHBOARD_*`, `OSM_*`, `DASHY_*`) |
+| `OSM_DATA_DIR` | Dossier des fichiers d'état (config, comptes, sessions). Défaut : dossier du projet ; `/data` en conteneur |
+
+> **Compatibilité** : les anciennes variables `DASHY_USER` / `DASHY_PASS_HASH` / `DASHY_PASS` restent lues en repli, pour ne pas casser une installation existante.
+| `SESSION_SECRET` | **Obligatoire en prod.** Secret de signature des sessions |
+| `PORT` | Port d'écoute (défaut : `3000`) |
+| `TRUST_PROXY` | `1` si derrière nginx / Traefik en HTTPS |
+| `ALLOW_PRIVATE_NET` | `1` pour autoriser ping / StatPing / RSS vers le LAN |
+| `OUTBOUND_ALLOWLIST` | Liste blanche d'hôtes, séparés par des virgules — plus sûr que la variable ci-dessus |
+| `GITHUB_TOKEN` | Quota GitHub : 60/h → 5000/h |
+| `DOCKER_SOCKET` | Défaut : `/var/run/docker.sock` |
+| `SNMP_COMMUNITY` | Communauté SNMP v2c (défaut : `public`) |
+| `WHOAPI_KEY` | Facultatif — RDAP est utilisé sinon |
+
+### Protection anti-SSRF
+
+Les widgets qui prennent une URL de l'utilisateur (Ping, StatPing, RSS) sont protégés : le serveur **bloque par défaut les adresses privées et loopback**, et revalide chaque redirection.
+
+Conséquence pratique : si tu supervises ton NAS en `192.168.1.x`, il faut l'autoriser explicitement.
+
+```bash
+OUTBOUND_ALLOWLIST=nas.lan,192.168.1.10    # recommandé : liste blanche stricte
+ALLOW_PRIVATE_NET=1                        # ou : rouvre tout le réseau local
+```
+
+Le SNMP est exempté de cette règle — viser le LAN est précisément son usage.
+
+---
+
+## Sauvegarde
+
+Toute la configuration tient dans `config.json`. Les boutons **Exporter** / **Importer** des Réglages permettent de la télécharger et de la restaurer. À l'import, la structure est validée côté serveur : un fichier malformé est rejeté sans écraser la config existante.
+
+L'écriture sur disque est atomique (fichier temporaire + `rename`), donc une coupure en pleine sauvegarde ne peut pas corrompre le fichier.
+
+---
+
+## Thèmes
+
+16 palettes prêtes à l'emploi (Nord, Dracula, Catppuccin, Gruvbox, Tokyo Night, Solarized, OLED, Terminal…), 5 familles de polices, et des réglages d'arrondi, d'ombres et de fond de canvas. Tout est prévisualisé en direct : « Annuler » restaure le thème sauvegardé.
+
+Les polices sont des piles **système** — aucun chargement externe, ce qui permet de conserver une CSP stricte (`connect-src 'self'`).
+
+---
+
+## Dépannage rapide
+
+| Symptôme | Cause probable |
+|---|---|
+| Page blanche | Les fichiers HTML ne sont pas dans `public/` |
+| Connexion impossible en prod | `NODE_ENV=production` exige HTTPS pour le cookie |
+| Widget Docker : « Accès refusé » | `sudo usermod -aG docker $USER` puis **reconnexion** |
+| Débit SNMP affiché « … » | Normal au 1er relevé : un débit se calcule entre deux échantillons |
+| Iframe vide | Le site distant envoie `X-Frame-Options: DENY` — rien à faire côté OSM-Dashboard |
+| Domain Monitor en `.fr` | Plusieurs ccTLD n'exposent pas de serveur RDAP public. Utilise `WHOAPI_KEY`. |
+| Ping vers le LAN qui échoue | Protection anti-SSRF — voir `OUTBOUND_ALLOWLIST` |
