@@ -2,16 +2,21 @@
  * OSM-Dashboard - feuille de style
  * Correctif majeur : --text-muted était utilisé 7 fois mais jamais défini.
  * Toutes les règles concernées (sous-titres, onglets inactifs, descriptions)
- * héritaient donc de la couleur du texte principal.
+ * héritaient donc de la couleur du texte principal. Restée définie ici
+ * explicitement (et pas seulement dans /osm-theme.css) pour ne jamais
+ * dépendre du bon ordre des <link> pour ce correctif précis.
+ *
+ * Charte commune : /osm-theme.css (chargé avant ce fichier) fournit les
+ * valeurs par défaut (thème "Slate") avant que app.js ne les surcharge au
+ * chargement (applyThemeVars, 16 thèmes) — voir conventions §3 et §12.
+ * --bg-color/--card-bg/--text-main/--primary-color ne sont donc plus
+ * redéfinis ici : ils viennent du fichier commun puis de app.js.
  * ===================================================================== */
 
 :root {
-    --font-family: 'Segoe UI', system-ui, sans-serif;
     --title-size: 20px;
-    --text-muted: #94a3b8;   /* <-- la variable manquante */
+    --text-muted: #94a3b8;   /* <-- la variable manquante, voir plus haut */
     --border: rgba(255, 255, 255, 0.1);
-    --danger: #ef4444;
-    --success: #22c55e;
     --muted-bg: rgba(0, 0, 0, 0.2);
     /* Apparence pilotée par le thème (voir applyThemeVars dans app.js) */
     --card-radius: 12px;
@@ -19,15 +24,7 @@
     --canvas-dot: rgba(255, 255, 255, 0.08);
 }
 
-* { box-sizing: border-box; }
-
-body {
-    margin: 0;
-    font-family: var(--font-family);
-    background-color: var(--bg-color);
-    color: var(--text-main);
-    transition: background-color 0.3s;
-}
+body { transition: background-color 0.3s; }
 
 .hidden { display: none !important; }
 .subtitle { margin: 0; color: var(--text-muted); font-size: 0.9rem; }
@@ -68,28 +65,14 @@ header {
     background-color: rgba(0,0,0,0.1); border-bottom: 1px solid var(--border);
     overflow-x: auto;
 }
-.tab-btn {
-    padding: 8px 20px; background-color: var(--card-bg); color: var(--text-muted);
-    border: none; border-radius: 8px 8px 0 0; cursor: pointer; font-weight: bold;
-    font-family: inherit; display: flex; align-items: center; gap: 8px; white-space: nowrap;
-}
-.tab-btn.active { background-color: var(--primary-color); color: #fff; }
+/* .tab-btn : rendu commun dans /osm-theme.css ; onglets glissables avec icone
+   et bouton de fermeture, besoin propre a OSM-DASHBOARD */
+.tab-btn { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .tab-btn.add-page { border: 1px dashed var(--text-muted); background: transparent; }
 .tab-tools { display: flex; gap: 6px; opacity: 0.8; }
 .tab-tools span:hover { opacity: 1; transform: scale(1.2); }
 
-/* BOUTONS */
-.btn {
-    padding: 8px 16px; border-radius: 5px; font-weight: bold; border: none;
-    cursor: pointer; color: #fff; font-family: inherit; text-decoration: none;
-    display: inline-flex; align-items: center;
-}
-.btn.primary { background-color: var(--primary-color); }
-.btn.danger { background-color: var(--danger); }
-.btn.success { background-color: var(--success); }
-.btn.secondary { background-color: #64748b; }
-.btn.small { padding: 4px 8px; font-size: 0.8rem; }
-.btn:hover { filter: brightness(1.1); }
+/* BOUTONS : rendu commun dans /osm-theme.css */
 
 /* CANVAS & CARTES */
 .canvas-container {

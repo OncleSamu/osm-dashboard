@@ -241,6 +241,23 @@ Le client envoie la config COMPLÈTE à chaque sauvegarde (debounce) ; le serveu
     corbeille (soft-delete `deleted`/`deletedAt`/`deletedBy` dans `lib/users.js`), avec
     restauration (`GET /api/users/trash`, `POST /api/users/:id/restore`) : le §5.1 des
     conventions l'impose désormais sans exception. Les 269 tests (`npm test`) passent.
+15. **Chantier 2 (`osm-theme.css`), dernier outil traité (§12.4 des conventions — sert
+    aussi d'épreuve de généricité, comme pour le chantier 0 bis)** : le fichier commun
+    `/osm-theme.css` est chargé avant `style.css` dans `login.html` et `index.html`. Il
+    fournit les valeurs par défaut de la charte (thème « Slate ») avant que `app.js` ne
+    les surcharge au chargement (`applyThemeVars`, système de 16 thèmes) — les variables
+    dynamiques (`--bg-color`, `--card-bg`, `--text-main`, `--primary-color`) ne sont donc
+    plus déclarées statiquement dans `style.css`. `--danger` et `--success`, identiques au
+    fichier commun, en sont retirés. `--text-muted` reste **délibérément** déclaré en
+    local en plus du fichier commun : un correctif documenté (v5.x) avait comblé son
+    absence, le garder ici évite de faire dépendre ce correctif du bon ordre des
+    `<link>`. `.btn` converge (implémentation de référence : OSM-BDC) ; `.tab-btn` ne
+    reprend que sa base commune, `display:flex`/`gap`/`white-space` restant propres à
+    OSM-DASHBOARD (onglets glissables avec icône et croix de fermeture). `.panel` du
+    fichier commun est inerte ici : l'outil n'a pas ce concept, ses cartes de widgets
+    sont un système distinct. Aucun conflit de spécificité trouvé (pas de sélecteur
+    `input` générique local, contrairement à OSM-INFRA/OSM-ANNUAIRE). Les 269 tests
+    (`npm test`) et les 104 contrôles de conventions passent toujours.
 
 Décision transverse (COMMUN SUITE) : l'intégration inter-outils (widgets alertes/compteurs
 tirés d'OSM-ITAM, OSM-INCIDENT, etc.) est volontairement REPORTÉE à la fin, quand tous les
