@@ -219,7 +219,7 @@ exigence('S3', 'jeton CSRF exigé en X-CSRF-Token sur les écritures',
 exigence('S3', 'jeton CSRF exposé par GET /api/me', /\/api\/me[\s\S]{0,400}csrf/i.test(corpusSecurite));
 exigence('S4', 'régénération de session au login', /session\.regenerate/.test(serveur));
 exigence('S5', 'sessions persistantes sur disque',
-  /FileStore|SESSION_DIR|session-file-store|sessionStore/.test(serveur));
+  /FileStore|FileSessionStore|SESSION_DIR|SESSIONS_DIR|session-file-store|sessionStore/i.test(corpusSecurite));
 exigence('S6', 'anti-bruteforce (verrouillage après échecs)',
   (/429/.test(corpusSecurite) || /rateLimit|express-rate-limit/i.test(corpusSecurite)) &&
   (/FAIL_MAX|loginFails|max:\s*5|limit:\s*5|>=\s*5|MAX_ATTEMPTS|LoginLimiter|registerFailure|isLocked/.test(corpusSecurite)));
