@@ -37,13 +37,20 @@ const os = require('os');
 const crypto = require('crypto');
 
 // Logique pure extraite en modules : testable sans démarrer le serveur (voir test/)
-const { FileSessionStore } = require('./lib/session-store');
+// session.js et csrf.js viennent de common/ (chantier 1) : OSM-DASHBOARD en est
+// l'implémentation de référence, la copie locale est donc identique à l'originale
+// et ce rebranchement ne change aucun comportement (voir CLAUDE.md, sync-common.sh).
+const { FileSessionStore } = require('./lib/common/session');
 const { createGuard } = require('./lib/ssrf');
 const { validateConfig, defaultConfig } = require('./lib/validate');
 const { parseFeed, isFeed, enrichSecurity } = require('./lib/feed');
 const { evaluateAlerts, mergeRules, DEFAULT_RULES } = require('./lib/alerts');
+// password.js reste local : il ajoute la tolérance à l'ancien format
+// "scrypt$<sel>$<hash>" propre à l'historique d'OSM-DASHBOARD (needsRehash),
+// que les six autres outils n'ont jamais eue et que common/auth.js ne porte
+// donc pas — un vrai composant propre à l'outil, pas une simple copie.
 const { hashPassword, verifyPassword } = require('./lib/password');
-const { tokenFor, csrfProtection } = require('./lib/csrf');
+const { tokenFor, csrfProtection } = require('./lib/common/csrf');
 const { UserStore, ROLES, can, canSeeSystem, publicUser } = require('./lib/users');
 const { OSM_TOOLS, fetchSummary } = require('./lib/osm-suite');
 

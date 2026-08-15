@@ -7,7 +7,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { FileSessionStore } = require('../lib/session-store');
+const { FileSessionStore } = require('../lib/common/session');
 
 const tmp = () => path.join(os.tmpdir(), `osm-sess-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
 const get = (store, sid) => new Promise(r => store.get(sid, (e, d) => r(d)));

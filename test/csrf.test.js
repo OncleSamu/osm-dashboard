@@ -1,6 +1,6 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert');
-const { tokenFor, csrfProtection, safeEqual } = require('../lib/csrf');
+const { tokenFor, csrfProtection, safeEqual } = require('../lib/common/csrf');
 
 describe('tokenFor', () => {
     test('crée un jeton et le mémorise dans la session', () => {

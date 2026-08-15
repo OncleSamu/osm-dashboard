@@ -258,6 +258,27 @@ Le client envoie la config COMPLÈTE à chaque sauvegarde (debounce) ; le serveu
     sont un système distinct. Aucun conflit de spécificité trouvé (pas de sélecteur
     `input` générique local, contrairement à OSM-INFRA/OSM-ANNUAIRE). Les 269 tests
     (`npm test`) et les 104 contrôles de conventions passent toujours.
+16. **Chantier 1 (`osm-common`), vague 1/3 — OSM-DASHBOARD porte la structure
+    (conventions §11, « deux porteurs »).** `lib/session-store.js` et `lib/csrf.js`
+    sont supprimés : leur contenu, déjà l'implémentation de référence, devient
+    `/srv/osm_suite/common/session.js` et `common/csrf.js`, copiés dans
+    `lib/common/` et requis depuis là (`server.js`, `test/csrf.test.js`,
+    `test/session-store.test.js`) — **aucun changement de comportement**, la copie
+    est identique à l'original. `lib/password.js` reste local, il ne devient
+    qu'un fin encapsulage de `common/auth.js` : la tolérance à l'ancien format
+    `scrypt$<sel>$<hash>` (`needsRehash`) est propre à l'historique
+    d'OSM-DASHBOARD, aucun autre outil de la suite ne l'a jamais eue, elle
+    n'appartient donc pas au commun. `public/osm-core.js` **reste local en
+    entier** (il donne, ne reçoit pas — conventions §12) : `sync-common.sh`
+    exempte explicitement OSM-DASHBOARD pour ce fichier, seuls `esc`/`safeUrl`
+    en sont extraits vers `common/public/osm-core.js` pour les six autres
+    outils. Effet de bord découvert et corrigé au passage : le script partagé
+    `tests/test-conventions.js` ne scannait pas les sous-dossiers de `lib/` —
+    invisible tant que `lib/` était plat, révélé par l'arrivée de `lib/common/`
+    (corrigé dans `test-conventions.reference.js`, recopié dans les sept
+    outils). Suites revérifiées : conventions (112/112), `npm test` (269/269).
+    Vérification manuelle en plus : connexion, jeton CSRF exposé et vérifié
+    (403 sans jeton, 200 avec), session persistante après redémarrage.
 
 Décision transverse (COMMUN SUITE) : l'intégration inter-outils (widgets alertes/compteurs
 tirés d'OSM-ITAM, OSM-INCIDENT, etc.) est volontairement REPORTÉE à la fin, quand tous les
@@ -281,6 +302,14 @@ outils exposeront une API de lecture à jeton.
    surcharge `canSeeSystem` individuelle — dégradés au réglage par défaut du rôle. Reporté
    à une itération dédiée plutôt que traité à la hâte dans le même chantier que les cinq
    autres outils.
+0 bis. **Chantier 1 (`osm-common`), vague 1/3 seulement.** OSM-DASHBOARD (structure)
+   et OSM-BDC (comportement) sont migrés. OSM-ITAM, OSM-INFRA, OSM-GRC (vague 2), puis
+   OSM-INCIDENT (vague 3) restent à faire — voir `PLAN-SOCLE-SUITE-OSM.md`. Ne
+   concerne pas OSM-DASHBOARD lui-même au-delà de ce qui est déjà fait : il ne
+   consomme pas les modules qui n'existaient pas déjà dans son propre `lib/`
+   (`ratelimit.js`, `atomic.js`, `http.js`, `sanitize.js`, `backup.js`, `audit.js`,
+   `exchange.js` restent hors de son périmètre, pas auditée si l'outil en a des
+   équivalents locaux).
 1. **Intégration suite** : côté dashboard, FAIT (v5.3) — les cinq widgets et le contrat
    d'API existent. Reste à faire CÔTÉ OUTILS SOURCES : chacun (ITAM, INCIDENT, GRC,
    RISQUE, BDC) doit exposer `GET /api/summary` conforme au contrat de `lib/osm-suite.js`,

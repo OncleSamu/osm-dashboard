@@ -83,9 +83,15 @@ const htmlFiles = tous.filter(f => f.endsWith('.html'));
 function collecteDir(rel) {
   const p = path.join(ROOT, rel);
   if (!fs.existsSync(p)) return [];
-  return fs.readdirSync(p, { withFileTypes: true })
-    .filter(e => e.isFile() && /\.js$/.test(e.name))
-    .map(e => path.join(rel, e.name));
+  // Recursif : depuis le chantier 1 (osm-common), lib/common/ est un
+  // sous-dossier legitime et permanent — un scan non recursif le rendrait
+  // invisible au corpus de securite scanne plus bas (S1, S3... trouves
+  // "absents" alors qu'ils vivent dans lib/common/*.js).
+  return fs.readdirSync(p, { withFileTypes: true }).flatMap(e => {
+    if (e.isDirectory()) return collecteDir(path.join(rel, e.name));
+    if (e.isFile() && /\.js$/.test(e.name)) return [path.join(rel, e.name)];
+    return [];
+  });
 }
 
 const serveur = contenu('server.js');
@@ -215,8 +221,8 @@ exigence('S4', 'régénération de session au login', /session\.regenerate/.test
 exigence('S5', 'sessions persistantes sur disque',
   /FileStore|SESSION_DIR|session-file-store|sessionStore/.test(serveur));
 exigence('S6', 'anti-bruteforce (verrouillage après échecs)',
-  (/429/.test(serveur) || /rateLimit|express-rate-limit/i.test(serveur)) &&
-  (/FAIL_MAX|loginFails|max:\s*5|limit:\s*5|>=\s*5|MAX_ATTEMPTS/.test(serveur)));
+  (/429/.test(corpusSecurite) || /rateLimit|express-rate-limit/i.test(corpusSecurite)) &&
+  (/FAIL_MAX|loginFails|max:\s*5|limit:\s*5|>=\s*5|MAX_ATTEMPTS|LoginLimiter|registerFailure|isLocked/.test(corpusSecurite)));
 exigence('S6', 'X-Forwarded-For honoré seulement si TRUST_PROXY', /TRUST_PROXY/.test(serveur));
 exigence('S7', 'contrôle des droits côté serveur',
   /requireAdmin|requireRole|requireWrite|requireCap|requireAuth/.test(serveur));
@@ -231,11 +237,11 @@ exigence('S10', 'échappement systématique à l\'affichage (esc()/escapeHtml())
 exigence('S11', 'lecture de fichier par path.basename (anti-traversal)',
   !manifeste.fichiersDeposes || /path\.basename/.test(serveur));
 exigence('S12', 'en-têtes HTTP durcis (nosniff, Referrer-Policy, X-Frame-Options)',
-  /x-powered-by/i.test(serveur) && /nosniff/i.test(serveur) &&
-  /Referrer-Policy/.test(serveur) && /X-Frame-Options/.test(serveur));
-exigence('S12', 'Content-Security-Policy présente', /Content-Security-Policy/.test(serveur));
+  /x-powered-by/i.test(serveur) && /nosniff/i.test(corpusSecurite) &&
+  /Referrer-Policy/.test(corpusSecurite) && /X-Frame-Options/.test(corpusSecurite));
+exigence('S12', 'Content-Security-Policy présente', /Content-Security-Policy/.test(corpusSecurite));
 exigence('S12', 'CSP sur les pages HTML uniquement, pas sur les réponses JSON',
-  !/Content-Security-Policy/.test(serveur) || /startsWith\('\/api\/'\)|\/api\//.test(serveur));
+  !/Content-Security-Policy/.test(corpusSecurite) || /startsWith\('\/api\/'\)|\/api\//.test(corpusSecurite));
 exigence('S13', 'cookie httpOnly, sameSite=lax, durée 8 h',
   /httpOnly:\s*true/.test(serveur) && /sameSite:\s*['"]lax['"]/.test(serveur) &&
   contientProduit(serveur, 8 * 60 * 60 * 1000));
