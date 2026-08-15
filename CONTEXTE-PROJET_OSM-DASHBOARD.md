@@ -250,6 +250,20 @@ outils exposeront une API de lecture à jeton.
 
 ## 7. Travaux restants identifiés (non faits, par ordre conseillé)
 
+0. **Annuaire partagé (chantier 4 option A) : non retrofité, choix assumé.** Les cinq
+   autres outils métier de la suite (BDC, GRC, ITAM, INFRA, et prochainement INCIDENT)
+   lisent désormais leurs comptes depuis OSM-ANNUAIRE (port 3007) et ont perdu leur
+   gestion locale de comptes. OSM-DASHBOARD n'a **pas** été retrofité : sa contrainte
+   structurante (§7 du `CLAUDE.md` transverse — l'outil doit rester utilisable seul, hors
+   suite) rend sa participation à l'annuaire **optionnelle**, et son système de comptes
+   local (`lib/users.js`) est plus riche que celui des cinq autres : révocation
+   **immédiate** de session par `sessionEpoch`, surcharge `canSeeSystem` par personne. Un
+   retrofit correct suppose un mode hybride (comptes locaux conservés intégralement + repli
+   sur l'annuaire si configuré, pour un compte qui n'existe que là), avec une perte assumée
+   pour les seuls comptes venus de l'annuaire : pas de révocation immédiate, pas de
+   surcharge `canSeeSystem` individuelle — dégradés au réglage par défaut du rôle. Reporté
+   à une itération dédiée plutôt que traité à la hâte dans le même chantier que les cinq
+   autres outils.
 1. **Intégration suite** : côté dashboard, FAIT (v5.3) — les cinq widgets et le contrat
    d'API existent. Reste à faire CÔTÉ OUTILS SOURCES : chacun (ITAM, INCIDENT, GRC,
    RISQUE, BDC) doit exposer `GET /api/summary` conforme au contrat de `lib/osm-suite.js`,
