@@ -342,67 +342,119 @@ function shiftMonth(year, month, delta) {
     return { year: d.getFullYear(), month: d.getMonth() };
 }
 
+/**
+ * Trie une liste d'événements par heure (HH:MM) ; sans heure = journée
+ * entière, affichés en premier. Tri stable (Array#sort natif, garanti stable
+ * par la spécification ECMAScript).
+ */
+function sortByTime(events) {
+    return [...events].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+}
+
 /* ---------- Tableau blanc (page pleine page) ----------
- * Des notes libres positionnées en x/y. Logique pure de manipulation. */
+ * Formes libres (note, rectangle, ellipse, losange, texte, trait à main
+ * levée) et connecteurs entre formes. Logique pure de manipulation :
+ * indépendante du DOM/SVG, donc testable. */
 
-/** Garantit la structure d'une page tableau blanc ; renvoie ses notes. */
-function getWhiteboard(page) {
-    if (!Array.isArray(page.notes)) page.notes = [];
-    page.notes.forEach(n => {
-        if (typeof n.x !== 'number') n.x = 40;
-        if (typeof n.y !== 'number') n.y = 40;
-    });
-    return page.notes;
-}
-
-/** Borne la position d'une note dans les limites de la surface. */
-function clampNote(x, y, W, H, noteW = 200, noteH = 120) {
-    return {
-        x: Math.max(0, Math.min(x, Math.max(0, W - noteW))),
-        y: Math.max(0, Math.min(y, Math.max(0, H - noteH)))
-    };
-}
-
-/* ---------- Mur de supervision (NOC) ----------
- * Agrège les widgets de supervision existants sur toutes les pages, plus des
- * cibles propres au mur. Logique pure (pas de DOM ni de réseau). */
-
-/** Types de widgets considérés comme des « moniteurs » agrégeables. */
-const MONITOR_TYPES = new Set(['status', 'kuma', 'statping', 'snmp', 'disks', 'docker', 'publicip']);
+const SHAPE_DEFAULT_SIZE = { note: { w: 200, h: 120 }, text: { w: 160, h: 40 } };
+const SHAPE_DEFAULT_FALLBACK = { w: 160, h: 100 };
 
 /**
- * Rassemble les moniteurs d'une configuration : ceux disséminés sur les pages
- * de widgets, plus les cibles propres à la page mur (page.monitors).
- * @param {object} config   la configuration complète (config.pages)
- * @param {object} wallPage la page mur elle-même (pour ses cibles propres)
- * @returns {Array<{type, url, title, source, key}>}
+ * Garantit la structure d'une page tableau blanc ; renvoie ses formes.
+ * Migration à usage unique : les anciennes notes (page.notes, format
+ * chantier précédent) deviennent des formes de type 'note', apparence et
+ * position inchangées — page.notes est alors retiré.
  */
-function collectMonitors(config, wallPage) {
-    const out = [];
-    const seen = new Set();
-
-    const push = (m, source) => {
-        // Dédoublonnage sur type+url : un même service surveillé deux fois n'apparaît qu'une.
-        const key = `${m.type}|${m.url || ''}`;
-        if (seen.has(key)) return;
-        seen.add(key);
-        out.push({ type: m.type, url: m.url || '', title: m.title || '', source, key });
-    };
-
-    // 1. Moniteurs des pages de widgets (on ignore la page mur elle-même).
-    (config.pages || []).forEach(page => {
-        if (page === wallPage || page.kind) return;   // seules les pages canvas ont des blocks moniteurs
-        (page.blocks || []).forEach(b => {
-            if (MONITOR_TYPES.has(b.type)) push(b, page.name);
-        });
+function getShapes(page) {
+    if (!Array.isArray(page.shapes)) {
+        page.shapes = [];
+        if (Array.isArray(page.notes)) {
+            page.notes.forEach(n => {
+                page.shapes.push({
+                    id: n.id, type: 'note',
+                    x: typeof n.x === 'number' ? n.x : 40,
+                    y: typeof n.y === 'number' ? n.y : 40,
+                    w: SHAPE_DEFAULT_SIZE.note.w, h: SHAPE_DEFAULT_SIZE.note.h,
+                    text: n.text || '', fill: n.color || '', stroke: '', strokeWidth: 0
+                });
+            });
+        }
+        delete page.notes;
+    }
+    page.shapes.forEach(s => {
+        if (typeof s.x !== 'number') s.x = 40;
+        if (typeof s.y !== 'number') s.y = 40;
+        if (typeof s.w !== 'number') s.w = (SHAPE_DEFAULT_SIZE[s.type] || SHAPE_DEFAULT_FALLBACK).w;
+        if (typeof s.h !== 'number') s.h = (SHAPE_DEFAULT_SIZE[s.type] || SHAPE_DEFAULT_FALLBACK).h;
     });
+    return page.shapes;
+}
 
-    // 2. Cibles propres au mur.
-    if (wallPage && Array.isArray(wallPage.monitors)) {
-        wallPage.monitors.forEach(m => { if (MONITOR_TYPES.has(m.type)) push(m, null); });
+/** Garantit la structure d'une page tableau blanc ; renvoie ses connecteurs. */
+function getConnectors(page) {
+    if (!Array.isArray(page.connectors)) page.connectors = [];
+    return page.connectors;
+}
+
+/** Borne la position (coin haut-gauche) d'une forme dans les limites de la surface. */
+function clampShapePos(x, y, w, h, W, H) {
+    return {
+        x: Math.max(0, Math.min(x, Math.max(0, W - w))),
+        y: Math.max(0, Math.min(y, Math.max(0, H - h)))
+    };
+}
+
+/**
+ * Point d'ancrage d'un connecteur sur le bord d'une forme, dans la direction
+ * d'un point cible (tx, ty). Ellipse : intersection paramétrique exacte.
+ * Rectangle/losange/note/texte : intersection avec le rectangle englobant
+ * (simplification assumée pour le losange — MVP, pas la parité draw.io).
+ */
+function shapeEdgePoint(shape, tx, ty) {
+    const cx = shape.x + shape.w / 2, cy = shape.y + shape.h / 2;
+    const dx = tx - cx, dy = ty - cy;
+    if (dx === 0 && dy === 0) return { x: cx, y: cy };
+
+    if (shape.type === 'ellipse') {
+        const rx = shape.w / 2 || 1, ry = shape.h / 2 || 1;
+        const angle = Math.atan2(dy / ry, dx / rx);
+        return { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
     }
 
-    return out;
+    const hw = shape.w / 2, hh = shape.h / 2;
+    const scaleX = dx !== 0 ? hw / Math.abs(dx) : Infinity;
+    const scaleY = dy !== 0 ? hh / Math.abs(dy) : Infinity;
+    const scale = Math.min(scaleX, scaleY);
+    return { x: cx + dx * scale, y: cy + dy * scale };
+}
+
+/** Extrémités d'un connecteur entre deux formes, chacune ancrée à son bord. */
+function connectorPoints(fromShape, toShape) {
+    const toCenter = { x: toShape.x + toShape.w / 2, y: toShape.y + toShape.h / 2 };
+    const fromCenter = { x: fromShape.x + fromShape.w / 2, y: fromShape.y + fromShape.h / 2 };
+    const p1 = shapeEdgePoint(fromShape, toCenter.x, toCenter.y);
+    const p2 = shapeEdgePoint(toShape, fromCenter.x, fromCenter.y);
+    return { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
+}
+
+/**
+ * Nouvelle géométrie d'une forme redimensionnée depuis une poignée de coin
+ * (nw/ne/sw/se), sans mutation — l'appelant applique le résultat.
+ */
+function resizeShape(shape, handle, dx, dy, minSize = 30) {
+    let { x, y, w, h } = shape;
+    if (handle.includes('e')) w = Math.max(minSize, w + dx);
+    if (handle.includes('s')) h = Math.max(minSize, h + dy);
+    if (handle.includes('w')) { const nw = Math.max(minSize, w - dx); x = x + (w - nw); w = nw; }
+    if (handle.includes('n')) { const nh = Math.max(minSize, h - dy); y = y + (h - nh); h = nh; }
+    return { x, y, w, h };
+}
+
+/** Boîte englobante d'un tracé à main levée (liste de points {x,y}). */
+function pathBBox(points) {
+    const xs = points.map(p => p.x), ys = points.map(p => p.y);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
 // Export Node (tests) — inerte dans le navigateur.
@@ -413,7 +465,8 @@ if (typeof module !== 'undefined' && module.exports) {
         CAT_COLS_MIN, CAT_COLS_MAX, youtubeId, mediaEmbed, pdfSource,
         getToolCats, searchTools, parseTags,
         getKanban, findKanbanCard, moveKanbanCard,
-        daysInMonth, monthMatrix, shiftMonth, getWhiteboard, clampNote,
-        MONITOR_TYPES, collectMonitors
+        daysInMonth, monthMatrix, shiftMonth, sortByTime,
+        getShapes, getConnectors, clampShapePos, shapeEdgePoint, connectorPoints,
+        resizeShape, pathBBox
     };
 }

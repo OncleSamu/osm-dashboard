@@ -100,15 +100,14 @@ const WIDGET_ICONS = {
 };
 
 /** Ports et libellés par défaut des outils de la suite (côté client). */
-const OSM_PORTS  = { itam: 3002, incident: 3001, grc: 3004, risque: 3003, bdc: 3005 };
-const OSM_LABELS = { itam: 'OSM-ITAM', incident: 'OSM-INCIDENT', grc: 'OSM-GRC', risque: 'OSM-RISQUE', bdc: 'OSM-BDC' };
+const OSM_PORTS  = { itam: 3002, incident: 3001, grc: 3004, bdc: 3005 };
+const OSM_LABELS = { itam: 'OSM-ITAM', incident: 'OSM-INCIDENT', grc: 'OSM-GRC', bdc: 'OSM-BDC' };
 
 /** Icônes propres à chaque outil de la suite (pour le widget OSM). */
 const OSM_TOOL_ICONS = {
     itam:     '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     incident: '<path d="M12 2 2 20h20L12 2Z"/><path d="M12 9v5M12 17h.01"/>',
     grc:      '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="M9 12l2 2 4-4"/>',
-    risque:   '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 15h.01"/>',
     bdc:      '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M19 3v18"/>'
 };
 
@@ -165,7 +164,6 @@ const CATALOG = [
     { cat: 'suite', type: 'osm-itam',     tool: 'itam',     name: 'OSM-ITAM',     hint: 'Actifs, garanties, licences.', w: 320, h: 240 },
     { cat: 'suite', type: 'osm-incident', tool: 'incident', name: 'OSM-INCIDENT', hint: 'Incidents ouverts, critiques.', w: 320, h: 240 },
     { cat: 'suite', type: 'osm-grc',      tool: 'grc',      name: 'OSM-GRC',      hint: 'Conformité, actions en retard.', w: 320, h: 240 },
-    { cat: 'suite', type: 'osm-risque',   tool: 'risque',   name: 'OSM-RISQUE',   hint: 'Risques élevés, à traiter.', w: 320, h: 240 },
     { cat: 'suite', type: 'osm-bdc',      tool: 'bdc',      name: 'OSM-BDC',      hint: 'Articles, brouillons, documents.', w: 320, h: 240 },
     { cat: 'web', type: 'domain',  name: 'Domain Monitor',  hint: 'Expiration de domaine.', url: 'Nom de domaine (ex: github.com)' }
 ];
@@ -565,9 +563,9 @@ const WIDGETS = {
     }
 };
 
-/* Les cinq widgets de la suite partagent le même renderer. Chaque bloc porte
+/* Les quatre widgets de la suite partagent le même renderer. Chaque bloc porte
  * son `tool` ; on le déduit du type (osm-itam -> itam) au cas où il manquerait. */
-['itam', 'incident', 'grc', 'risque', 'bdc'].forEach(tool => {
+['itam', 'incident', 'grc', 'bdc'].forEach(tool => {
     WIDGETS['osm-' + tool] = function (b) {
         return WIDGETS.osmtool({ ...b, tool: b.tool || tool });
     };
@@ -662,6 +660,7 @@ const calMonth = new Map();     // blockId -> Date (1er du mois affiché)
 const calDay = new Map();       // blockId -> 'YYYY-MM-DD' sélectionné
 const calPageCursor = new Map(); // pageId -> { year, month } (page calendrier)
 const calPageSel = new Map();    // pageId -> 'YYYY-MM-DD' (jour sélectionné)
+const calPageView = new Map();   // pageId -> 'month' (défaut) | 'day'
 
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -1157,13 +1156,14 @@ function renderBlocks() {
     if (!page) return;
 
     // Pages « pleine page » : un seul outil occupe tout l'espace, pas de grille.
-    const fullscreenKinds = ['kanban', 'calendar', 'whiteboard', 'wall', 'osmboard'];
+    // 'wall' et 'osmboard' retirés (chantier widgets, demande explicite) : un
+    // repli défensif les traite comme 'canvas' ci-dessous si une configuration
+    // exportée plus ancienne en contient encore.
+    const fullscreenKinds = ['kanban', 'calendar', 'whiteboard'];
     document.body.classList.toggle('page-fullscreen', fullscreenKinds.includes(page.kind));
     if (page.kind === 'kanban')     { renderKanban(page, container); return; }
     if (page.kind === 'calendar')   { renderCalendarPage(page, container); return; }
     if (page.kind === 'whiteboard') { renderWhiteboard(page, container); return; }
-    if (page.kind === 'wall')       { renderWall(page, container); return; }
-    if (page.kind === 'osmboard')   { renderOsmBoard(page, container); return; }
 
     const frag = document.createDocumentFragment();
     page.blocks.forEach(b => frag.appendChild(buildCard(b)));
@@ -1176,38 +1176,98 @@ function renderBlocks() {
 /* ==================================================================
  * PAGE KANBAN (plein écran)
  * ================================================================== */
+/* Palette douce partagée par les couleurs de carte Kanban et de note du
+ * tableau blanc (adaptée au thème sombre). '' = pas de couleur. */
+const SOFT_PALETTE = ['', '#3b1f5e', '#1e3a5f', '#14432f', '#5c3a12', '#5c1f2e'];
+
+const KANBAN_DENSITIES = ['compact', 'normal', 'large'];
+const KANBAN_DENSITY_LABELS = { compact: 'Compact', normal: 'Normal', large: 'Grand' };
+const KANBAN_COL_WIDTH_DEFAULT = 288;
+const KANBAN_COL_WIDTH_MIN = 200;
+const KANBAN_COL_WIDTH_MAX = 480;
+
 function renderKanban(page, container) {
     const cols = getKanban(page);
     const ed = state.edit;
+    const density = KANBAN_DENSITIES.includes(page.density) ? page.density : 'normal';
+
+    if (ed) {
+        const toolbar = document.createElement('div');
+        toolbar.className = 'kanban-toolbar';
+        toolbar.innerHTML = `<span class="muted">Densité :</span>
+            <div class="calp-view-switch">${KANBAN_DENSITIES.map(d =>
+                `<button type="button" class="${density === d ? 'on' : ''}" data-action="kb-density" data-density="${d}">${KANBAN_DENSITY_LABELS[d]}</button>`
+            ).join('')}</div>`;
+        container.appendChild(toolbar);
+    }
 
     const board = document.createElement('div');
-    board.className = 'kanban';
+    board.className = 'kanban density-' + density;
     board.innerHTML = cols.map(col => `
-        <div class="kanban-col" data-col="${esc(col.id)}">
+        <div class="kanban-col" data-col="${esc(col.id)}" style="flex-basis:${col.width || KANBAN_COL_WIDTH_DEFAULT}px">
             <div class="kanban-col-head">
                 <span class="kanban-col-title" ${ed ? 'data-action="kb-rename-col"' : ''}>${esc(col.name)}</span>
                 <span class="kanban-col-count">${col.cards.length}</span>
                 ${ed ? `<button class="kanban-col-del" data-action="kb-del-col" title="Supprimer la colonne">✕</button>` : ''}
             </div>
             <div class="kanban-cards" data-col-drop="${esc(col.id)}">
-                ${col.cards.map(card => kanbanCardHTML(card)).join('')}
+                ${col.cards.map(card => kanbanCardHTML(card, ed)).join('')}
             </div>
             <button class="kanban-add-card" data-action="kb-add-card" data-col="${esc(col.id)}">+ Carte</button>
+            ${ed ? `<div class="kanban-col-resize" data-action="kb-resize-col" data-col="${esc(col.id)}" title="Largeur de la colonne"></div>` : ''}
         </div>`).join('')
         + (ed ? `<button class="kanban-add-col" data-action="kb-add-col">+ Colonne</button>` : '');
 
     container.appendChild(board);
     wireKanbanDnD(board, page);
+    if (ed) wireKanbanColResize(board, page);
 }
 
-function kanbanCardHTML(card) {
-    const label = card.label
-        ? `<span class="kanban-card-label" style="background:${esc(card.label)}"></span>` : '';
+function kanbanCardHTML(card, ed) {
+    // En édition, la pastille est toujours cliquable (même sans couleur, pour
+    // pouvoir en choisir une) ; en lecture, un simple repère visuel discret.
+    const label = card.label || ed
+        ? `<button type="button" class="kanban-card-label ${card.label ? '' : 'empty'}" ${ed ? 'data-action="kb-color"' : 'tabindex="-1"'}
+                   data-card="${esc(card.id)}" style="${card.label ? `background:${esc(card.label)}` : ''}" title="Couleur"></button>`
+        : '';
     return `<div class="kanban-card" draggable="true" data-card="${esc(card.id)}">
                 ${label}
                 <div class="kanban-card-text">${esc(card.text || '')}</div>
                 <button class="kanban-card-del" data-action="kb-del-card" data-card="${esc(card.id)}" title="Supprimer">✕</button>
             </div>`;
+}
+
+/* Redimensionnement des colonnes par glissement (pointer events, comme le
+ * tableau blanc) : la largeur suit le pointeur en direct, persistée au
+ * relâchement seulement. */
+function wireKanbanColResize(board, page) {
+    let drag = null;
+
+    board.addEventListener('pointerdown', (e) => {
+        const handle = e.target.closest('[data-action="kb-resize-col"]');
+        if (!handle) return;
+        const colEl = handle.closest('.kanban-col');
+        const col = getKanban(page).find(c => c.id === colEl.dataset.col);
+        if (!col) return;
+        drag = { col, colEl, startX: e.clientX, startWidth: col.width || KANBAN_COL_WIDTH_DEFAULT };
+        handle.classList.add('resizing');
+        handle.setPointerCapture(e.pointerId);
+        e.preventDefault();
+    });
+
+    board.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const w = Math.max(KANBAN_COL_WIDTH_MIN, Math.min(KANBAN_COL_WIDTH_MAX, drag.startWidth + (e.clientX - drag.startX)));
+        drag.col.width = w;
+        drag.colEl.style.flexBasis = w + 'px';
+    });
+
+    board.addEventListener('pointerup', () => {
+        if (!drag) return;
+        board.querySelector('.kanban-col-resize.resizing')?.classList.remove('resizing');
+        drag = null;
+        save();   // largeur persistée en fin de glissement seulement
+    });
 }
 
 /* Glisser-déposer natif : une carte peut aller dans n'importe quelle colonne,
@@ -1312,22 +1372,129 @@ function handleKanbanAction(trigger) {
             save(); renderBlocks();
             return;
         }
+        case 'kb-color': {
+            const found = findKanbanCard(cols, trigger.dataset.card);
+            if (!found) return;
+            found.card.label = SOFT_PALETTE[(SOFT_PALETTE.indexOf(found.card.label || '') + 1) % SOFT_PALETTE.length];
+            save(); renderBlocks();
+            return;
+        }
+        case 'kb-density': {
+            page.density = KANBAN_DENSITIES.includes(trigger.dataset.density) ? trigger.dataset.density : 'normal';
+            save(); renderBlocks();
+            return;
+        }
     }
 }
 
 /* ==================================================================
  * PAGE CALENDRIER (plein écran)
- * Les événements sont stockés dans page.events : [{id, date(iso), title, color}]
+ * Les événements sont stockés dans page.events :
+ * [{id, date(iso), title, color, time, location, address, duration(min)}]
+ * time/location/address/duration sont tous optionnels.
  * ================================================================== */
+
+/** « 1 h 30 », « 45 min » ; chaîne vide si non renseignée. */
+function fmtDuration(min) {
+    const n = parseInt(min, 10);
+    if (!n || n <= 0) return '';
+    const h = Math.floor(n / 60), r = n % 60;
+    if (!h) return `${r} min`;
+    return r ? `${h} h ${r}` : `${h} h`;
+}
+
+/** Détails compacts d'un événement (heure, lieu, adresse, durée) sous son titre. */
+function eventDetailsHTML(ev) {
+    const bits = [];
+    if (ev.time) bits.push(esc(ev.time));
+    if (ev.duration) bits.push(fmtDuration(ev.duration));
+    if (ev.location) bits.push(esc(ev.location));
+    if (!bits.length && !ev.address) return '';
+    return `<div class="calp-ev-details">${bits.join(' · ')}${ev.address ? `<br>${esc(ev.address)}` : ''}</div>`;
+}
+
+/** Formulaire d'ajout d'événement, partagé entre la vue mois (panneau latéral) et la vue jour. */
+function calAddFormHTML() {
+    return `<div class="calp-add">
+        <input type="text" id="calp-new-title" placeholder="Nouvel événement" data-refocus>
+        <div class="calp-add-row">
+            <input type="time" id="calp-new-time" title="Heure (optionnel)">
+            <input type="number" id="calp-new-duration" placeholder="Durée (min)" min="0" step="5" title="Durée en minutes (optionnel)">
+        </div>
+        <input type="text" id="calp-new-location" placeholder="Lieu (optionnel)">
+        <input type="text" id="calp-new-address" placeholder="Adresse (optionnel)">
+        <div class="calp-add-row">
+            <input type="color" id="calp-new-color" value="#3b82f6" title="Couleur">
+            <button class="btn primary small" data-action="calp-add">Ajouter</button>
+        </div>
+    </div>`;
+}
+
 function renderCalendarPage(page, container) {
     if (!Array.isArray(page.events)) page.events = [];
+    const view = calPageView.get(page.id) || 'month';
+    const today = isoDay(new Date());
+
+    const viewSwitch = `<div class="calp-view-switch">
+        <button type="button" class="${view === 'month' ? 'on' : ''}" data-action="calp-view-month">Mois</button>
+        <button type="button" class="${view === 'day' ? 'on' : ''}" data-action="calp-view-day">Jour</button>
+    </div>`;
+
+    const el = document.createElement('div');
+    el.className = 'calpage';
+
+    if (view === 'day') {
+        const selected = calPageSel.get(page.id) || today;
+        calPageSel.set(page.id, selected);
+        const dayEvents = sortByTime(page.events.map((ev, idx) => ({ ...ev, idx })).filter(ev => ev.date === selected));
+        const withTime = dayEvents.filter(ev => ev.time);
+        const allDay = dayEvents.filter(ev => !ev.time);
+        const hours = Array.from({ length: 24 }, (_, h) => h);
+
+        el.innerHTML = `
+            <div class="calp-main calp-main-day">
+                <div class="calp-head">
+                    <button type="button" data-action="calp-day-prev" aria-label="Jour précédent">‹</button>
+                    <strong>${esc(fmtDate(selected))}${selected === today ? ' <span class="muted">(aujourd\'hui)</span>' : ''}</strong>
+                    <button type="button" data-action="calp-day-next" aria-label="Jour suivant">›</button>
+                    <button type="button" class="calp-today-btn" data-action="calp-today">Aujourd'hui</button>
+                    ${viewSwitch}
+                </div>
+                ${allDay.length ? `<ul class="calp-list calp-allday">${allDay.map(ev => `
+                    <li>
+                        <span class="calp-list-dot" style="${ev.color ? `background:${esc(ev.color)}` : ''}"></span>
+                        <span class="calp-list-title">${esc(ev.title)}${eventDetailsHTML(ev)}</span>
+                        <button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>
+                    </li>`).join('')}</ul>` : ''}
+                <div class="calp-day-hours">
+                    ${hours.map(h => {
+                        const hh = String(h).padStart(2, '0');
+                        const atHour = withTime.filter(ev => ev.time.slice(0, 2) === hh);
+                        return `<div class="calp-hour-row">
+                            <span class="calp-hour-label">${hh}:00</span>
+                            <div class="calp-hour-events">${atHour.map(ev => `
+                                <div class="calp-hour-ev" style="${ev.color ? `border-left-color:${esc(ev.color)}` : ''}">
+                                    <span class="calp-list-title">${esc(ev.title)}${eventDetailsHTML(ev)}</span>
+                                    <button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>
+                                </div>`).join('')}</div>
+                        </div>`;
+                    }).join('')}
+                </div>
+            </div>
+            <aside class="calp-side">
+                <h3>Ajouter un événement</h3>
+                ${calAddFormHTML()}
+            </aside>`;
+        container.appendChild(el);
+        return;
+    }
+
     const cur = calPageCursor.get(page.id) || (() => {
         const n = new Date(); return { year: n.getFullYear(), month: n.getMonth() };
     })();
     calPageCursor.set(page.id, cur);
 
     const m = monthMatrix(cur.year, cur.month);
-    const today = isoDay(new Date());
     const selected = calPageSel.get(page.id);
 
     // Index des événements par jour
@@ -1341,22 +1508,20 @@ function renderCalendarPage(page, container) {
     for (let i = 0; i < m.offset; i++) cells += '<div class="calp-cell empty"></div>';
     for (let d = 1; d <= m.days; d++) {
         const iso = isoDay(new Date(cur.year, cur.month, d));
-        const evts = byDay.get(iso) || [];
+        const evts = sortByTime(byDay.get(iso) || []);
         cells += `<button type="button" class="calp-cell ${iso === today ? 'today' : ''} ${iso === selected ? 'sel' : ''}"
                     data-action="calp-day" data-day="${iso}">
                     <span class="calp-num">${d}</span>
                     <span class="calp-events">${evts.slice(0, 3).map(ev =>
-                        `<span class="calp-ev" style="${ev.color ? `background:${esc(ev.color)}` : ''}">${esc(ev.title)}</span>`).join('')}
+                        `<span class="calp-ev" style="${ev.color ? `background:${esc(ev.color)}` : ''}">${ev.time ? esc(ev.time) + ' ' : ''}${esc(ev.title)}</span>`).join('')}
                         ${evts.length > 3 ? `<span class="calp-more">+${evts.length - 3}</span>` : ''}</span>
                   </button>`;
     }
 
     const monthName = new Date(cur.year, cur.month, 1)
         .toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-    const dayEvents = selected ? (byDay.get(selected) || []) : [];
+    const dayEvents = selected ? sortByTime(byDay.get(selected) || []) : [];
 
-    const el = document.createElement('div');
-    el.className = 'calpage';
     el.innerHTML = `
         <div class="calp-main">
             <div class="calp-head">
@@ -1364,6 +1529,7 @@ function renderCalendarPage(page, container) {
                 <strong>${esc(monthName)}</strong>
                 <button type="button" data-action="calp-next" aria-label="Mois suivant">›</button>
                 <button type="button" class="calp-today-btn" data-action="calp-today">Aujourd'hui</button>
+                ${viewSwitch}
             </div>
             <div class="calp-weekdays">${['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche']
                 .map(d => `<span>${d}</span>`).join('')}</div>
@@ -1375,78 +1541,387 @@ function renderCalendarPage(page, container) {
                    ${dayEvents.length ? `<ul class="calp-list">${dayEvents.map(ev => `
                         <li>
                             <span class="calp-list-dot" style="${ev.color ? `background:${esc(ev.color)}` : ''}"></span>
-                            <span class="calp-list-title">${esc(ev.title)}</span>
+                            <span class="calp-list-title">${esc(ev.title)}${eventDetailsHTML(ev)}</span>
                             <button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>
                         </li>`).join('')}</ul>`
                      : '<p class="muted">Aucun événement ce jour.</p>'}
-                   <div class="calp-add">
-                       <input type="text" id="calp-new-title" placeholder="Nouvel événement" data-refocus>
-                       <div class="calp-add-row">
-                           <input type="color" id="calp-new-color" value="#3b82f6" title="Couleur">
-                           <button class="btn primary small" data-action="calp-add">Ajouter</button>
-                       </div>
-                   </div>`
+                   ${calAddFormHTML()}`
                 : '<p class="muted calp-hint">Sélectionne un jour pour voir et ajouter des événements.</p>'}
         </aside>`;
     container.appendChild(el);
 }
 
 /* ==================================================================
- * PAGE TABLEAU BLANC (plein écran)
- * Notes libres positionnées en x/y, déplaçables, éditables.
- * page.notes : [{ id, x, y, text, color }]
+ * PAGE TABLEAU BLANC (plein écran) — MVP diagramme
+ * Formes (note, rectangle, ellipse, losange, texte, trait à main levée) et
+ * connecteurs fléchés entre formes. page.shapes / page.connectors, logique
+ * de géométrie pure dans osm-core.js (getShapes, getConnectors,
+ * clampShapePos, shapeEdgePoint, connectorPoints, resizeShape, pathBBox).
+ *
+ * Structural (créer/déplacer/redimensionner/styler/supprimer/connecter) :
+ * seulement en mode édition — même principe que les notes de la version
+ * précédente (le mode édition désactivait déjà le texte pour laisser la
+ * main aux actions structurelles). Hors édition, seul le texte des formes
+ * existantes reste modifiable (textarea activée), pas de barre d'outils ni
+ * de poignées.
  * ================================================================== */
+const WB_TOOLS = ['select', 'rect', 'ellipse', 'diamond', 'text', 'note', 'pen', 'connector'];
+const WB_TOOL_LABELS = {
+    select: 'Sélection', rect: 'Rectangle', ellipse: 'Ellipse', diamond: 'Losange',
+    text: 'Texte', note: 'Note', pen: 'Stylo', connector: 'Connecteur'
+};
+const WB_CREATE_DEFAULTS = {
+    rect: { w: 160, h: 100 }, ellipse: { w: 160, h: 100 }, diamond: { w: 160, h: 100 },
+    text: { w: 160, h: 40 }, note: { w: 200, h: 120 }
+};
+const wbTool = new Map();      // pageId -> outil actif (défaut 'select', édition seulement)
+const wbSelected = new Map();  // pageId -> id de la forme sélectionnée, ou null
+
 function renderWhiteboard(page, container) {
-    const notes = getWhiteboard(page);
+    const shapes = getShapes(page);
+    const connectors = getConnectors(page);
     const ed = state.edit;
+    const tool = ed ? (wbTool.get(page.id) || 'select') : 'select';
+    const selectedId = ed ? wbSelected.get(page.id) : null;
+    const selected = selectedId ? shapes.find(s => s.id === selectedId) : null;
 
-    const board = document.createElement('div');
-    board.className = 'whiteboard';
-    board.innerHTML = notes.map(n => `
-        <div class="wb-note" data-note="${esc(n.id)}"
-             style="left:${n.x}px; top:${n.y}px; ${n.color ? `background:${esc(n.color)}` : ''}">
-            <div class="wb-note-bar" data-wb-drag>
-                <button class="wb-color" data-action="wb-color" data-note="${esc(n.id)}" title="Couleur"></button>
-                <button class="wb-del" data-action="wb-del" data-note="${esc(n.id)}" title="Supprimer">✕</button>
-            </div>
-            <textarea class="wb-text" data-action="wb-edit" data-note="${esc(n.id)}"
-                      placeholder="Note..." ${ed ? 'disabled' : ''}>${esc(n.text || '')}</textarea>
-        </div>`).join('')
-        + `<button class="wb-add" data-action="wb-add">+ Note</button>`;
+    const wrap = document.createElement('div');
+    wrap.className = 'whiteboard-page';
 
-    container.appendChild(board);
-    wireWhiteboardDrag(board, page);
+    let toolbar = null;
+    if (ed) {
+        toolbar = document.createElement('div');
+        toolbar.className = 'wb-toolbar';
+        toolbar.innerHTML = `
+            <div class="wb-tools">${WB_TOOLS.map(t =>
+                `<button type="button" class="${tool === t ? 'on' : ''}" data-action="wb-tool" data-tool="${t}">${WB_TOOL_LABELS[t]}</button>`
+            ).join('')}</div>
+            ${selected ? `<div class="wb-style">
+                <label>Fond <input type="color" data-action="wb-style-fill" value="${esc(selected.fill || '#3b82f6')}"></label>
+                <label>Trait <input type="color" data-action="wb-style-stroke" value="${esc(selected.stroke || '#94a3b8')}"></label>
+                <label>Épaisseur <input type="number" min="0" max="12" data-action="wb-style-width" value="${selected.strokeWidth ?? 2}"></label>
+                <button type="button" class="btn danger small" data-action="wb-delete-selected">Supprimer</button>
+            </div>` : '<p class="muted wb-style-hint">Sélectionne une forme pour la styler.</p>'}`;
+        toolbar.addEventListener('change', (e) => {
+            if (!selected) return;
+            const a = e.target.dataset.action;
+            if (a === 'wb-style-fill') selected.fill = e.target.value;
+            else if (a === 'wb-style-stroke') selected.stroke = e.target.value;
+            else if (a === 'wb-style-width') selected.strokeWidth = Math.max(0, parseInt(e.target.value, 10) || 0);
+            else return;
+            save(); renderBlocks();
+        });
+        wrap.appendChild(toolbar);
+    }
+
+    const svgWrap = document.createElement('div');
+    svgWrap.className = 'wb-canvas-wrap';
+    svgWrap.innerHTML = `<svg class="wb-canvas">
+        <defs>
+            <marker id="wb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z"></path>
+            </marker>
+        </defs>
+        <g class="wb-connectors">${connectorMarkup(connectors, shapes)}</g>
+        <g class="wb-shapes">${shapes.map(s => shapeGroupHTML(s, s.id === selectedId, ed)).join('')}</g>
+    </svg>`;
+    wrap.appendChild(svgWrap);
+
+    container.appendChild(wrap);
+    if (ed) wireWhiteboard(svgWrap.querySelector('svg'), page);
 }
 
-/* Déplacement des notes à la souris (pointer events). */
-function wireWhiteboardDrag(board, page) {
-    let drag = null;
+/* ---- Rendu des formes et connecteurs (chaînes HTML/SVG) ---- */
 
-    board.addEventListener('pointerdown', (e) => {
-        const bar = e.target.closest('[data-wb-drag]');
-        if (!bar) return;
-        const noteEl = bar.closest('.wb-note');
-        const note = getWhiteboard(page).find(n => String(n.id) === noteEl.dataset.note);
-        if (!note) return;
-        drag = { note, noteEl, dx: e.clientX - note.x, dy: e.clientY - note.y };
-        noteEl.classList.add('dragging');
-        noteEl.setPointerCapture(e.pointerId);
+function shapeMarkup(shape) {
+    const sw = shape.strokeWidth ?? 2;
+    const stroke = shape.stroke || (shape.type === 'note' || shape.type === 'text' ? 'none' : '#94a3b8');
+    const fill = shape.fill || (shape.type === 'note' ? 'var(--card-bg)' : 'none');
+    const style = `fill:${esc(fill)};stroke:${esc(stroke)};stroke-width:${sw}px`;
+    if (shape.type === 'path') {
+        return `<path d="${pathD(shape.points)}" style="fill:none;stroke:${esc(shape.stroke || '#94a3b8')};stroke-width:${sw}px" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+    if (shape.type === 'text') return '';
+    if (shape.type === 'ellipse') {
+        return `<ellipse cx="${shape.x + shape.w / 2}" cy="${shape.y + shape.h / 2}" rx="${shape.w / 2}" ry="${shape.h / 2}" style="${style}"/>`;
+    }
+    if (shape.type === 'diamond') return `<polygon points="${diamondPoints(shape)}" style="${style}"/>`;
+    return `<rect x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}" rx="${shape.type === 'note' ? 6 : 4}" style="${style}"/>`;
+}
+
+function shapeTextHTML(shape, ed) {
+    if (shape.type === 'path') return '';
+    return `<foreignObject x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}">
+        <div xmlns="http://www.w3.org/1999/xhtml" class="wb-shape-text-wrap wb-shape-text-${esc(shape.type)}">
+            <textarea class="wb-shape-text" data-action="wb-edit-text" data-shape="${esc(shape.id)}"
+                placeholder="${shape.type === 'note' ? 'Note...' : 'Texte...'}" ${ed ? 'disabled' : ''}>${esc(shape.text || '')}</textarea>
+        </div>
+    </foreignObject>`;
+}
+
+function shapeGroupHTML(shape, selected, ed) {
+    const canResize = ed && selected && shape.type !== 'path';
+    const handles = canResize
+        ? ['nw', 'ne', 'sw', 'se'].map(h => {
+            const p = handlePos(shape, h);
+            return `<rect class="wb-handle" data-wb-handle="${h}" x="${p.x - 5}" y="${p.y - 5}" width="10" height="10"/>`;
+        }).join('')
+        : '';
+    return `<g class="wb-shape-g ${selected ? 'selected' : ''}" data-shape="${esc(shape.id)}" data-type="${esc(shape.type)}">
+        ${shapeMarkup(shape)}
+        ${shapeTextHTML(shape, ed)}
+        ${handles}
+    </g>`;
+}
+
+function connectorMarkup(connectors, shapes) {
+    return connectors.map(c => {
+        const from = shapes.find(s => s.id === c.from), to = shapes.find(s => s.id === c.to);
+        if (!from || !to) return '';
+        const p = connectorPoints(from, to);
+        return `<line data-connector="${esc(c.id)}" x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" class="wb-connector" marker-end="url(#wb-arrow)"/>`;
+    }).join('');
+}
+
+function diamondPoints(shape) {
+    const { x, y, w, h } = shape;
+    return `${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`;
+}
+
+function pathD(points) {
+    if (!points || !points.length) return '';
+    return 'M ' + points.map(p => `${p.x},${p.y}`).join(' L ');
+}
+
+function handlePos(shape, h) {
+    return { x: h.includes('w') ? shape.x : shape.x + shape.w, y: h.includes('n') ? shape.y : shape.y + shape.h };
+}
+
+/* ---- Interaction (pointer events) : créer, déplacer, redimensionner, tracer, connecter ---- */
+
+function svgPoint(svg, e) {
+    const r = svg.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+/** Répercute la géométrie d'une forme sur le DOM déjà en place, sans tout
+ * re-rendre : évite le clignotement et la perte de focus pendant un
+ * glissement (même principe que le redimensionnement des colonnes Kanban). */
+function applyShapeGeometry(svg, page, shape) {
+    const g = svg.querySelector(`[data-shape="${shape.id}"]`);
+    if (!g) return;
+
+    if (shape.type === 'ellipse') {
+        const el = g.querySelector('ellipse');
+        if (el) {
+            el.setAttribute('cx', shape.x + shape.w / 2);
+            el.setAttribute('cy', shape.y + shape.h / 2);
+            el.setAttribute('rx', shape.w / 2);
+            el.setAttribute('ry', shape.h / 2);
+        }
+    } else if (shape.type === 'diamond') {
+        g.querySelector('polygon')?.setAttribute('points', diamondPoints(shape));
+    } else if (shape.type === 'path') {
+        g.querySelector('path')?.setAttribute('d', pathD(shape.points));
+    } else {
+        const el = g.querySelector('rect');
+        if (el) {
+            el.setAttribute('x', shape.x); el.setAttribute('y', shape.y);
+            el.setAttribute('width', shape.w); el.setAttribute('height', shape.h);
+        }
+    }
+
+    const fo = g.querySelector('foreignObject');
+    if (fo) {
+        fo.setAttribute('x', shape.x); fo.setAttribute('y', shape.y);
+        fo.setAttribute('width', shape.w); fo.setAttribute('height', shape.h);
+    }
+
+    g.querySelectorAll('[data-wb-handle]').forEach(h => {
+        const p = handlePos(shape, h.dataset.wbHandle);
+        h.setAttribute('x', p.x - 5); h.setAttribute('y', p.y - 5);
     });
 
-    board.addEventListener('pointermove', (e) => {
-        if (!drag) return;
-        const rect = board.getBoundingClientRect();
-        const { x, y } = clampNote(e.clientX - drag.dx, e.clientY - drag.dy, rect.width, rect.height);
-        drag.note.x = x; drag.note.y = y;
-        drag.noteEl.style.left = x + 'px';
-        drag.noteEl.style.top = y + 'px';
+    const shapes = getShapes(page);
+    getConnectors(page).forEach(c => {
+        if (c.from !== shape.id && c.to !== shape.id) return;
+        const a = shapes.find(s => s.id === c.from), b = shapes.find(s => s.id === c.to);
+        if (!a || !b) return;
+        const line = svg.querySelector(`[data-connector="${c.id}"]`);
+        if (!line) return;
+        const p = connectorPoints(a, b);
+        line.setAttribute('x1', p.x1); line.setAttribute('y1', p.y1);
+        line.setAttribute('x2', p.x2); line.setAttribute('y2', p.y2);
+    });
+}
+
+function ensurePreview(svg, tag) {
+    let el = svg.querySelector('.wb-preview');
+    if (!el || el.tagName.toLowerCase() !== tag) {
+        el?.remove();
+        el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        el.classList.add('wb-preview');
+        svg.appendChild(el);
+    }
+    return el;
+}
+
+function renderCreatePreview(svg, it) {
+    const el = ensurePreview(svg, 'rect');
+    el.setAttribute('x', Math.min(it.x1, it.x2));
+    el.setAttribute('y', Math.min(it.y1, it.y2));
+    el.setAttribute('width', Math.abs(it.x2 - it.x1));
+    el.setAttribute('height', Math.abs(it.y2 - it.y1));
+}
+
+function renderPenPreview(svg, it) {
+    ensurePreview(svg, 'path').setAttribute('d', pathD(it.points));
+}
+
+function renderConnectPreview(svg, it) {
+    const el = ensurePreview(svg, 'line');
+    el.setAttribute('x1', it.x1); el.setAttribute('y1', it.y1);
+    el.setAttribute('x2', it.x2); el.setAttribute('y2', it.y2);
+}
+
+function wireWhiteboard(svg, page) {
+    let interaction = null;
+
+    svg.addEventListener('pointerdown', (e) => {
+        const tool = wbTool.get(page.id) || 'select';
+        const pt = svgPoint(svg, e);
+
+        const handleEl = e.target.closest('[data-wb-handle]');
+        if (handleEl && tool === 'select') {
+            const shape = getShapes(page).find(s => s.id === handleEl.closest('[data-shape]')?.dataset.shape);
+            if (!shape) return;
+            interaction = { type: 'resize', shape, handle: handleEl.dataset.wbHandle, startX: pt.x, startY: pt.y };
+            svg.setPointerCapture(e.pointerId);
+            e.preventDefault();
+            return;
+        }
+
+        const shapeEl = e.target.closest('[data-shape]');
+        // La zone de texte occupe toute la forme ; en édition elle est
+        // désactivée (comme l'ancienne note), donc un clic dessus doit
+        // quand même pouvoir démarrer un glissement — seule une zone de
+        // texte ACTIVE (hors édition) ou un vrai bouton doivent l'empêcher.
+        const onControl = (e.target.tagName === 'TEXTAREA' && !e.target.disabled) || e.target.closest('[data-action]');
+
+        if (tool === 'connector') {
+            if (shapeEl) {
+                interaction = { type: 'connect', fromId: shapeEl.dataset.shape, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+                svg.setPointerCapture(e.pointerId);
+            }
+            return;
+        }
+
+        if (['rect', 'ellipse', 'diamond', 'text', 'note'].includes(tool)) {
+            interaction = { type: 'create', shapeType: tool, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+            svg.setPointerCapture(e.pointerId);
+            return;
+        }
+
+        if (tool === 'pen') {
+            interaction = { type: 'pen', points: [pt] };
+            svg.setPointerCapture(e.pointerId);
+            return;
+        }
+
+        // Outil sélection.
+        if (shapeEl && !onControl) {
+            const id = shapeEl.dataset.shape;
+            if (wbSelected.get(page.id) !== id) { wbSelected.set(page.id, id); renderBlocks(); return; }
+            const shape = getShapes(page).find(s => s.id === id);
+            if (!shape) return;
+            interaction = {
+                type: 'move', shape, startX: pt.x, startY: pt.y, origX: shape.x, origY: shape.y,
+                origPoints: shape.type === 'path' ? shape.points.map(p => ({ ...p })) : null
+            };
+            svg.setPointerCapture(e.pointerId);
+        } else if (!shapeEl && !onControl) {
+            if (wbSelected.get(page.id)) { wbSelected.set(page.id, null); renderBlocks(); }
+        }
     });
 
-    board.addEventListener('pointerup', () => {
-        if (!drag) return;
-        drag.noteEl.classList.remove('dragging');
-        drag = null;
-        save();   // position persistée en fin de déplacement seulement
+    svg.addEventListener('pointermove', (e) => {
+        if (!interaction) return;
+        const pt = svgPoint(svg, e);
+
+        if (interaction.type === 'move') {
+            const dx = pt.x - interaction.startX, dy = pt.y - interaction.startY;
+            if (interaction.shape.type === 'path') {
+                const points = interaction.origPoints.map(p => ({ x: p.x + dx, y: p.y + dy }));
+                interaction.shape.points = points;
+                const bb = pathBBox(points);
+                interaction.shape.x = bb.x; interaction.shape.y = bb.y;
+                interaction.shape.w = bb.w || 1; interaction.shape.h = bb.h || 1;
+            } else {
+                const rect = svg.getBoundingClientRect();
+                const { x, y } = clampShapePos(interaction.origX + dx, interaction.origY + dy, interaction.shape.w, interaction.shape.h, rect.width, rect.height);
+                interaction.shape.x = x; interaction.shape.y = y;
+            }
+            applyShapeGeometry(svg, page, interaction.shape);
+        } else if (interaction.type === 'resize') {
+            const dx = pt.x - interaction.startX, dy = pt.y - interaction.startY;
+            const geo = resizeShape(interaction.shape, interaction.handle, dx, dy);
+            Object.assign(interaction.shape, geo);
+            interaction.startX = pt.x; interaction.startY = pt.y;
+            applyShapeGeometry(svg, page, interaction.shape);
+        } else if (interaction.type === 'create') {
+            interaction.x2 = pt.x; interaction.y2 = pt.y;
+            renderCreatePreview(svg, interaction);
+        } else if (interaction.type === 'pen') {
+            interaction.points.push(pt);
+            renderPenPreview(svg, interaction);
+        } else if (interaction.type === 'connect') {
+            interaction.x2 = pt.x; interaction.y2 = pt.y;
+            renderConnectPreview(svg, interaction);
+        }
+    });
+
+    svg.addEventListener('pointerup', (e) => {
+        if (!interaction) return;
+        const it = interaction;
+        interaction = null;
+        svg.querySelector('.wb-preview')?.remove();
+
+        if (it.type === 'move' || it.type === 'resize') {
+            save(); renderBlocks();
+            return;
+        }
+        if (it.type === 'create') {
+            const x = Math.min(it.x1, it.x2), y = Math.min(it.y1, it.y2);
+            let w = Math.abs(it.x2 - it.x1), h = Math.abs(it.y2 - it.y1);
+            const def = WB_CREATE_DEFAULTS[it.shapeType];
+            if (w < 10 || h < 10) { w = def.w; h = def.h; }   // simple clic : taille par défaut
+            const shape = { id: 'shape-' + uid(), type: it.shapeType, x, y, w, h, text: '', fill: '', stroke: '', strokeWidth: 2 };
+            getShapes(page).push(shape);
+            wbSelected.set(page.id, shape.id);
+            wbTool.set(page.id, 'select');
+            save(); renderBlocks();
+            return;
+        }
+        if (it.type === 'pen') {
+            if (it.points.length < 2) { renderBlocks(); return; }   // simple clic : rien à tracer
+            const bb = pathBBox(it.points);
+            const shape = { id: 'shape-' + uid(), type: 'path', x: bb.x, y: bb.y, w: bb.w || 1, h: bb.h || 1, points: it.points, stroke: '#94a3b8', strokeWidth: 2 };
+            getShapes(page).push(shape);
+            wbSelected.set(page.id, shape.id);
+            wbTool.set(page.id, 'select');
+            save(); renderBlocks();
+            return;
+        }
+        if (it.type === 'connect') {
+            const toEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-shape]');
+            const toId = toEl?.dataset.shape;
+            if (toId && toId !== it.fromId) {
+                getConnectors(page).push({ id: 'conn-' + uid(), from: it.fromId, to: toId });
+                save();
+            }
+            wbTool.set(page.id, 'select');
+            renderBlocks();
+        }
     });
 }
 
@@ -1470,13 +1945,28 @@ function handleCalendarAction(trigger) {
         case 'calp-day':
             calPageSel.set(page.id, trigger.dataset.day);
             renderBlocks(); return;
+        case 'calp-view-month': calPageView.set(page.id, 'month'); renderBlocks(); return;
+        case 'calp-view-day':   calPageView.set(page.id, 'day');   renderBlocks(); return;
+        case 'calp-day-prev':
+        case 'calp-day-next': {
+            const sel = calPageSel.get(page.id) || isoDay(new Date());
+            const d = new Date(sel);
+            d.setDate(d.getDate() + (action === 'calp-day-next' ? 1 : -1));
+            calPageSel.set(page.id, isoDay(d));
+            calPageCursor.set(page.id, { year: d.getFullYear(), month: d.getMonth() });
+            renderBlocks(); return;
+        }
         case 'calp-add': {
             const day = calPageSel.get(page.id);
             if (!day) return;
             const title = $('#calp-new-title').value.trim();
             if (!title) return toast('Donne un titre à l\'événement.', true);
             const color = $('#calp-new-color').value;
-            page.events.push({ id: 'ev-' + uid(), date: day, title, color });
+            const time = $('#calp-new-time').value || '';
+            const duration = parseInt($('#calp-new-duration').value, 10) || undefined;
+            const location = $('#calp-new-location').value.trim();
+            const address = $('#calp-new-address').value.trim();
+            page.events.push({ id: 'ev-' + uid(), date: day, title, color, time, duration, location, address });
             save(); renderBlocks(); return;
         }
         case 'calp-del':
@@ -1485,177 +1975,34 @@ function handleCalendarAction(trigger) {
     }
 }
 
-/* Actions du tableau blanc (ajout, suppression, couleur ; le déplacement est géré à part). */
+/* Actions du tableau blanc déclenchées par un bouton (outil actif,
+ * suppression de la forme sélectionnée). Créer/déplacer/redimensionner/
+ * tracer/connecter sont gérés à part par wireWhiteboard (pointer events) ;
+ * le style (fond/trait/épaisseur) par le change-listener de la barre
+ * d'outils (renderWhiteboard). */
 function handleWhiteboardAction(trigger) {
     const page = currentPage();
     if (!page || page.kind !== 'whiteboard') return;
-    const notes = getWhiteboard(page);
     const { action } = trigger.dataset;
 
     switch (action) {
-        case 'wb-add':
-            // Décalage léger pour ne pas empiler les nouvelles notes au même point.
-            notes.push({ id: 'note-' + uid(), x: 40 + (notes.length % 6) * 24, y: 40 + (notes.length % 6) * 24, text: '', color: '' });
-            save(); renderBlocks(); return;
-        case 'wb-del': {
-            const i = notes.findIndex(n => String(n.id) === trigger.dataset.note);
-            if (i !== -1) { notes.splice(i, 1); save(); renderBlocks(); }
+        case 'wb-tool':
+            wbTool.set(page.id, trigger.dataset.tool);
+            if (trigger.dataset.tool !== 'select') wbSelected.set(page.id, null);
+            renderBlocks();
+            return;
+        case 'wb-delete-selected': {
+            const id = wbSelected.get(page.id);
+            if (!id) return;
+            const shapes = getShapes(page);
+            const i = shapes.findIndex(s => s.id === id);
+            if (i === -1) return;
+            shapes.splice(i, 1);
+            page.connectors = getConnectors(page).filter(c => c.from !== id && c.to !== id);
+            wbSelected.set(page.id, null);
+            save(); renderBlocks();
             return;
         }
-        case 'wb-color': {
-            const note = notes.find(n => String(n.id) === trigger.dataset.note);
-            if (!note) return;
-            // Cycle de teintes douces adaptées au thème sombre.
-            const palette = ['', '#3b1f5e', '#1e3a5f', '#14432f', '#5c3a12', '#5c1f2e'];
-            note.color = palette[(palette.indexOf(note.color) + 1) % palette.length];
-            save(); renderBlocks(); return;
-        }
-    }
-}
-
-/* ==================================================================
- * PAGE MUR DE SUPERVISION (NOC)
- * Agrège les moniteurs de toutes les pages + les cibles propres au mur.
- * Réutilise les renderers de widgets existants (status, kuma, disks...).
- * ================================================================== */
-const MONITOR_LABELS = {
-    status: 'Ping', kuma: 'Uptime Kuma', statping: 'StatPing',
-    snmp: 'SNMP', disks: 'Disques', docker: 'Docker', publicip: 'IP publique'
-};
-
-function renderWall(page, container) {
-    const monitors = collectMonitors(state.config, page);
-    const ed = state.edit;
-
-    const el = document.createElement('div');
-    el.className = 'wall';
-
-    if (!monitors.length) {
-        el.innerHTML = `<div class="wall-empty">
-            <p>Aucun moniteur à afficher.</p>
-            <p class="muted">Ce mur agrège automatiquement les widgets de supervision (Ping, Kuma, StatPing, SNMP, Disques, Docker, IP publique) de tes autres pages. Tu peux aussi en ajouter ci-dessous.</p>
-            ${ed ? `<button class="btn primary small" data-action="wall-add">+ Ajouter un moniteur</button>` : ''}
-        </div>`;
-        container.appendChild(el);
-        return;
-    }
-
-    el.innerHTML = `
-        <div class="wall-grid">
-            ${monitors.map((m, i) => `
-                <div class="wall-tile" data-wall-idx="${i}">
-                    <div class="wall-tile-head">
-                        <span class="wall-tile-type">${esc(MONITOR_LABELS[m.type] || m.type)}</span>
-                        ${m.source ? `<span class="wall-tile-src">${esc(m.source)}</span>`
-                                   : `<span class="wall-tile-src own">mur</span>`}
-                        ${ed && !m.source ? `<button class="wall-del" data-action="wall-del" data-key="${esc(m.key)}" title="Retirer">✕</button>` : ''}
-                    </div>
-                    <div class="wall-tile-title">${esc(m.title || m.url || MONITOR_LABELS[m.type] || m.type)}</div>
-                    <div class="wall-tile-body" data-wall-slot="${i}"><span class="muted">Chargement…</span></div>
-                </div>`).join('')}
-        </div>
-        ${ed ? `<button class="btn secondary small wall-add-btn" data-action="wall-add">+ Ajouter un moniteur</button>` : ''}`;
-
-    container.appendChild(el);
-
-    // Chaque tuile est rendue par le renderer du widget correspondant : on
-    // réutilise la logique existante (et son cache) sans la dupliquer.
-    monitors.forEach((m, i) => {
-        const slot = el.querySelector(`[data-wall-slot="${i}"]`);
-        const renderer = WIDGETS[m.type];
-        if (!renderer) { slot.innerHTML = '<span class="muted">Type inconnu</span>'; return; }
-        Promise.resolve(renderer({ id: 'wall-' + i, type: m.type, url: m.url, title: m.title }))
-            .then(html => { slot.innerHTML = html; })
-            .catch(() => { slot.innerHTML = '<span class="dot-sm down"></span> <span class="muted">Injoignable</span>'; });
-    });
-}
-
-/* ==================================================================
- * PAGE TABLEAU DE BORD SUITE OSM
- * Les cinq outils OSM en grand, chacun avec ses métriques live.
- * Réutilise le renderer osmtool. Les URL/jetons sont ceux de la page.
- * ================================================================== */
-function renderOsmBoard(page, container) {
-    if (!page.tools || typeof page.tools !== 'object') page.tools = {};
-    const tools = ['itam', 'incident', 'grc', 'risque', 'bdc'];
-
-    const el = document.createElement('div');
-    el.className = 'osmboard';
-    el.innerHTML = `<div class="osmboard-grid">
-        ${tools.map(t => `
-            <div class="osmboard-card" data-osm-tool="${t}">
-                <div class="osmboard-card-head">
-                    <svg class="w-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${OSM_TOOL_ICONS[t]}</svg>
-                    <strong>${esc(OSM_LABELS[t])}</strong>
-                    ${state.edit ? `<button class="osmboard-cfg" data-action="osmb-config" data-tool="${t}" title="Configurer URL et jeton">Configurer</button>` : ''}
-                </div>
-                <div class="osmboard-card-body" data-osm-slot="${t}"><span class="muted">Chargement…</span></div>
-            </div>`).join('')}
-    </div>`;
-    container.appendChild(el);
-
-    tools.forEach(t => {
-        const slot = el.querySelector(`[data-osm-slot="${t}"]`);
-        const cfg = page.tools[t] || {};
-        // On réutilise le renderer osmtool avec l'URL/jeton stockés dans la page.
-        Promise.resolve(WIDGETS.osmtool({ id: 'osmb-' + t, tool: t, url: cfg.url, token: cfg.token }))
-            .then(html => { slot.innerHTML = html; })
-            .catch(() => { slot.innerHTML = '<span class="dot-sm down"></span> <span class="muted">Injoignable</span>'; });
-    });
-}
-
-/* Actions du mur de supervision (ajout/retrait de cibles propres au mur). */
-function handleWallAction(trigger) {
-    const page = currentPage();
-    if (!page || page.kind !== 'wall') return;
-    if (!Array.isArray(page.monitors)) page.monitors = [];
-    const { action } = trigger.dataset;
-
-    if (action === 'wall-add') {
-        const types = Object.entries(MONITOR_LABELS).map(([k, v]) => `${k} = ${v}`).join('\n');
-        const type = prompt(`Type de moniteur ?\n\n${types}`, 'status');
-        if (!type || !MONITOR_TYPES.has(type.trim())) {
-            if (type !== null) toast('Type de moniteur inconnu.', true);
-            return;
-        }
-        // Les types sans URL (docker, publicip) n'en demandent pas.
-        let url = '';
-        if (!['docker', 'publicip'].includes(type.trim())) {
-            url = prompt('URL ou cible à surveiller :') || '';
-            if (!url) return;
-        }
-        const title = prompt('Nom affiché (optionnel) :') || '';
-        page.monitors.push({ type: type.trim(), url: url.trim(), title: title.trim() });
-        save(); renderBlocks();
-        return;
-    }
-
-    if (action === 'wall-del') {
-        const key = trigger.dataset.key;   // "type|url"
-        page.monitors = page.monitors.filter(m => `${m.type}|${m.url || ''}` !== key);
-        save(); renderBlocks();
-        return;
-    }
-}
-
-/* Actions du tableau de bord Suite OSM (configurer l'URL/jeton d'un outil). */
-function handleOsmBoardAction(trigger) {
-    const page = currentPage();
-    if (!page || page.kind !== 'osmboard') return;
-    if (!page.tools || typeof page.tools !== 'object') page.tools = {};
-    const { action } = trigger.dataset;
-
-    if (action === 'osmb-config') {
-        const t = trigger.dataset.tool;
-        const cfg = page.tools[t] || {};
-        const url = prompt(`URL de ${OSM_LABELS[t]} (défaut : http://localhost:${OSM_PORTS[t]}) :`, cfg.url || '');
-        if (url === null) return;
-        const token = prompt('Jeton de lecture (optionnel) :', cfg.token || '');
-        if (token === null) return;
-        page.tools[t] = { url: url.trim(), token: token.trim() };
-        cache.clear();
-        save(); renderBlocks();
-        return;
     }
 }
 
@@ -1834,24 +2181,7 @@ $('#tabs-container').addEventListener('click', (e) => {
     const pageId = e.target.closest('[data-page]')?.dataset.page;
 
     if (action === 'add-page') {
-        const name = prompt('Nom de la nouvelle page :', 'Nouvelle page');
-        if (!name) return;
-        // Type de page : widgets (défaut), kanban, calendrier ou tableau blanc.
-        const choix = prompt(
-            'Type de page ?\n\n'
-            + '1 = Widgets (grille classique)\n'
-            + '2 = Kanban (tableau plein écran)\n'
-            + '3 = Calendrier\n'
-            + '4 = Tableau blanc\n'
-            + '5 = Mur de supervision\n'
-            + '6 = Tableau de bord Suite OSM',
-            '1');
-        if (choix === null) return;
-        const kind = { '2': 'kanban', '3': 'calendar', '4': 'whiteboard', '5': 'wall', '6': 'osmboard' }[choix.trim()] || 'canvas';
-        const id = 'page-' + uid();
-        state.config.pages.push({ id, name, kind, blocks: [] });
-        state.pageId = id;
-        save(); renderTabs(); renderBlocks();
+        openPageModal('add');
         return;
     }
     if (!pageId) return;
@@ -1859,8 +2189,7 @@ $('#tabs-container').addEventListener('click', (e) => {
     if (!page) return;
 
     if (action === 'rename-page') {
-        const name = prompt('Nouveau nom :', page.name);
-        if (name) { page.name = name; save(); renderTabs(); }
+        openPageModal('rename', page);
     } else if (action === 'delete-page') {
         if (state.config.pages.length === 1) return toast('Impossible de supprimer la dernière page.', true);
         if (!confirm(`Supprimer la page « ${page.name} » et ses ${page.blocks.length} bloc(s) ?`)) return;
@@ -1871,6 +2200,80 @@ $('#tabs-container').addEventListener('click', (e) => {
         state.pageId = pageId;
         renderTabs(); renderBlocks();
     }
+});
+
+/* ------------------------------------------------------------------ */
+/* Modale de page (création / renommage) — remplace prompt() du        */
+/* navigateur pour ces deux flux (demande explicite, portée ciblée).   */
+/* ------------------------------------------------------------------ */
+const PAGE_TYPES = ['canvas', 'kanban', 'calendar', 'whiteboard'];
+let pageModalMode = null;      // 'add' | 'rename' | null (fermée)
+let pageModalRenameId = null;
+let pageModalKind = 'canvas';
+
+function renderPageTypeChoices() {
+    $('#pm-type-grid').querySelectorAll('.page-type-option').forEach(el => {
+        el.classList.toggle('active', el.dataset.kind === pageModalKind);
+    });
+}
+
+function openPageModal(mode, page) {
+    pageModalMode = mode;
+    pageModalRenameId = mode === 'rename' ? page.id : null;
+    pageModalKind = mode === 'rename' ? (PAGE_TYPES.includes(page.kind) ? page.kind : 'canvas') : 'canvas';
+
+    $('#page-modal-title').textContent = mode === 'rename' ? 'Renommer la page' : 'Nouvelle page';
+    $('#pm-name').value = mode === 'rename' ? page.name : '';
+    $('#pm-save').textContent = mode === 'rename' ? 'Renommer' : 'Créer';
+    // Le type d'une page existante ne change pas au renommage : seule la
+    // création propose le choix (changer de type viderait/réinterpréterait
+    // les données de la page, une opération distincte non demandée ici).
+    $('#pm-type-grid').classList.toggle('hidden', mode === 'rename');
+    renderPageTypeChoices();
+
+    $('#page-modal').classList.remove('hidden');
+    $('#pm-name').focus();
+}
+
+function closePageModal() {
+    pageModalMode = null;
+    pageModalRenameId = null;
+    $('#page-modal').classList.add('hidden');
+}
+
+$('#pm-type-grid').addEventListener('click', (e) => {
+    const opt = e.target.closest('.page-type-option');
+    if (!opt) return;
+    pageModalKind = opt.dataset.kind;
+    renderPageTypeChoices();
+});
+
+$('#pm-cancel').addEventListener('click', closePageModal);
+$('#page-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'page-modal') closePageModal();   // clic hors de la carte
+});
+
+$('#pm-save').addEventListener('click', () => {
+    const name = $('#pm-name').value.trim();
+    if (!name) return toast('Donne un nom à la page.', true);
+
+    if (pageModalMode === 'rename') {
+        const page = state.config.pages.find(p => p.id === pageModalRenameId);
+        if (page) { page.name = name; save(); renderTabs(); }
+    } else if (pageModalMode === 'add') {
+        const id = 'page-' + uid();
+        state.config.pages.push({ id, name, kind: pageModalKind, blocks: [] });
+        state.pageId = id;
+        save(); renderTabs(); renderBlocks();
+    }
+    closePageModal();
+});
+
+$('#pm-name').addEventListener('keydown', (e) => {
+    // Géré ici, pas par le raccourci clavier global : celui-ci ignore
+    // volontairement les champs de saisie (voir plus bas dans le fichier).
+    if (e.key === 'Enter') { e.preventDefault(); $('#pm-save').click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closePageModal(); }
 });
 
 /* ------------------------------------------------------------------ */
@@ -1903,8 +2306,6 @@ canvas.addEventListener('click', (e) => {
     if (act.startsWith('kb-'))   { handleKanbanAction(trigger); return; }
     if (act.startsWith('calp-')) { handleCalendarAction(trigger); return; }
     if (act.startsWith('wb-'))   { handleWhiteboardAction(trigger); return; }
-    if (act.startsWith('wall-')) { handleWallAction(trigger); return; }
-    if (act.startsWith('osmb-')) { handleOsmBoardAction(trigger); return; }
 
     const card = e.target.closest('.card');
     if (!card) return;
@@ -2223,11 +2624,11 @@ canvas.addEventListener('focusout', (e) => {
     const el = e.target.closest('[data-action]');
     if (!el) return;
 
-    // Note de tableau blanc : pas dans une .card, on la traite d'abord.
-    if (el.dataset.action === 'wb-edit') {
+    // Texte d'une forme du tableau blanc : pas dans une .card, on la traite d'abord.
+    if (el.dataset.action === 'wb-edit-text') {
         const page = currentPage();
-        const note = page && getWhiteboard(page).find(n => String(n.id) === el.dataset.note);
-        if (note) { note.text = el.value; save(); }
+        const shape = page && getShapes(page).find(s => String(s.id) === el.dataset.shape);
+        if (shape) { shape.text = el.value; save(); }
         return;
     }
 
@@ -2477,7 +2878,7 @@ let activeCat = 'all';   // 'all' ou l'id d'un groupe
 // Pastilles de catégorie (+ « Tous »)
 storeCats.innerHTML = [{ id: 'all',  name: 'Tous' }, ...GROUPS]
     .map(g => `<button type="button" class="cat-pill ${g.id === 'all' ? 'active' : ''}" data-cat="${g.id}">
-        ${g.icon} ${esc(g.name)}
+        ${esc(g.name)}
     </button>`).join('');
 
 /** Redessine le store selon la catégorie et le texte de recherche actifs. */
@@ -2551,7 +2952,7 @@ $('#add-block-form').addEventListener('submit', (e) => {
     if (!page) return;
 
     // Les pages pleine page n'accueillent pas de widgets classiques.
-    if (['kanban', 'calendar', 'whiteboard', 'wall', 'osmboard'].includes(page.kind)) {
+    if (['kanban', 'calendar', 'whiteboard'].includes(page.kind)) {
         toast('Cette page est en plein écran. Crée une page de widgets pour ajouter des widgets.', true);
         return;
     }
@@ -2822,6 +3223,18 @@ document.addEventListener('keydown', (e) => {
     else if (e.key === '/') { e.preventDefault(); $('#global-search').focus(); }
     else if (e.key.toLowerCase() === 'e' && !state.kiosk) $('#toggle-edit-mode').click();
     else if (e.key.toLowerCase() === 'k') setKiosk(!state.kiosk);
+});
+
+// Suppression de la forme sélectionnée du tableau blanc (Suppr/Retour arrière).
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    if (e.target.matches('input, textarea, [contenteditable="true"]')) return;
+    const page = currentPage();
+    if (!state.edit || !page || page.kind !== 'whiteboard') return;
+    const id = wbSelected.get(page.id);
+    if (!id) return;
+    e.preventDefault();
+    handleWhiteboardAction({ dataset: { action: 'wb-delete-selected' } });
 });
 
 

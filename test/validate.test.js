@@ -93,6 +93,17 @@ describe('validateConfig — pages calendrier et tableau blanc', () => {
         assert.match(validateConfig({ pages: [{ id: 'p', name: 'X', blocks: [], events: 'non' }] }), /events/);
         assert.match(validateConfig({ pages: [{ id: 'p', name: 'X', blocks: [], notes: {} }] }), /notes/);
     });
+    test('accepte une page tableau blanc avec formes et connecteurs (format courant)', () => {
+        assert.equal(validateConfig({ pages: [{
+            id: 'p', name: 'WB', kind: 'whiteboard', blocks: [],
+            shapes: [{ id: 's1', type: 'rect', x: 0, y: 0, w: 100, h: 60 }],
+            connectors: [{ id: 'c1', from: 's1', to: 's1' }]
+        }] }), null);
+    });
+    test('rejette shapes/connectors non-tableau', () => {
+        assert.match(validateConfig({ pages: [{ id: 'p', name: 'X', blocks: [], shapes: {} }] }), /shapes/);
+        assert.match(validateConfig({ pages: [{ id: 'p', name: 'X', blocks: [], connectors: {} }] }), /connectors/);
+    });
 });
 
 describe('validateConfig — pages mur et tableau de bord suite', () => {

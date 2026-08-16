@@ -321,6 +321,34 @@
         </div>
     </div>
 
+    <!-- Modale de création / renommage d'une page (remplace les prompt() du navigateur) -->
+    <div id="page-modal" class="modal hidden">
+        <div class="mini-modal">
+            <h3 id="page-modal-title">Nouvelle page</h3>
+            <div class="add-form-spaced">
+                <input type="text" id="pm-name" placeholder="Nom de la page" maxlength="60">
+                <div class="page-type-grid" id="pm-type-grid">
+                    <div class="widget-option page-type-option" data-kind="canvas">
+                        <div class="info"><h4>Widgets</h4><p>Grille classique</p></div>
+                    </div>
+                    <div class="widget-option page-type-option" data-kind="kanban">
+                        <div class="info"><h4>Kanban</h4><p>Tableau plein écran</p></div>
+                    </div>
+                    <div class="widget-option page-type-option" data-kind="calendar">
+                        <div class="info"><h4>Calendrier</h4><p>Mois et jour</p></div>
+                    </div>
+                    <div class="widget-option page-type-option" data-kind="whiteboard">
+                        <div class="info"><h4>Tableau blanc</h4><p>Schémas, notes</p></div>
+                    </div>
+                </div>
+            </div>
+            <div class="mini-modal-actions">
+                <button class="btn secondary" id="pm-cancel">Annuler</button>
+                <button class="btn primary" id="pm-save">Créer</button>
+            </div>
+        </div>
+    </div>
+
     <!-- osm-core.js d'abord : app.js utilise ses fonctions -->
     <script src="osm-core.js" defer></script>
     <script src="app.js" defer></script>

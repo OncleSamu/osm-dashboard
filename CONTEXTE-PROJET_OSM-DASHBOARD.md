@@ -62,10 +62,14 @@ en v5.7 par la migration ; l'ancien format reste accepté et se réécrit à la 
 ## 3. Fonctionnalités d'OSM-DASHBOARD
 
 ### Structure
-- Pages (onglets) réordonnables par glisser-déposer. Deux TYPES de page (`page.kind`) :
-  `canvas` (grille de widgets), `kanban` (`page.columns`), `calendar` (`page.events`),
-  `whiteboard` (`page.notes`), `wall` (mur de supervision, agrège les moniteurs +
-  `page.monitors`) et `osmboard` (cockpit Suite OSM, `page.tools`).
+- Pages (onglets) réordonnables par glisser-déposer, créées/renommées via une modale
+  dédiée (nom + type). Quatre TYPES de page (`page.kind`) : `canvas` (grille de
+  widgets), `kanban` (`page.columns`, couleur/densité/largeur de colonne réglables),
+  `calendar` (`page.events`, vues mois et jour, heure/lieu/adresse/durée), `whiteboard`
+  (`page.shapes`/`page.connectors` — formes, trait à main levée, connecteurs fléchés).
+  `wall` et `osmboard` retirés (redondants avec la grille de widgets classique) ;
+  repli défensif conservé pour ne pas casser une configuration exportée avant leur
+  retrait (§6, point 17).
 - Mode Édition / mode Kiosque. Responsive : sous 900 px les cartes s'empilent, l'édition
   est désactivée.
 
@@ -279,6 +283,60 @@ Le client envoie la config COMPLÈTE à chaque sauvegarde (debounce) ; le serveu
     outils). Suites revérifiées : conventions (112/112), `npm test` (269/269).
     Vérification manuelle en plus : connexion, jeton CSRF exposé et vérifié
     (403 sans jeton, 200 avec), session persistante après redémarrage.
+17. **Retour d'usage du propriétaire sur les pages plein écran, quatre vagues** :
+    - **Corrections** : les pastilles de catégorie du magasin de widgets affichaient
+      « undefined » (`${g.icon}` référençait un champ que `GROUPS` n'a jamais eu —
+      correctif d'une ligne). Suppression d'une note du tableau blanc silencieusement
+      inopérante : les boutons couleur/suppression vivaient dans la même zone que la
+      capture de pointeur du glissement, qui empêchait leur `click` d'atteindre le
+      délégué — corrigé en excluant `[data-action]` du déclenchement du glissement,
+      même principe repris dans la réécriture du tableau blanc (vague 4).
+    - **`wall` (mur de supervision) et `osmboard` (tableau de bord Suite OSM) retirés**
+      (point 13 ci-dessus, désormais obsolète) : redondants avec la grille de widgets
+      classique, demande explicite. `collectMonitors`/`MONITOR_TYPES` retirés
+      d'`osm-core.js` (plus aucun appelant). Repli défensif conservé côté serveur
+      (`lib/validate.js` accepte toujours `kind: 'wall'/'osmboard'` et `page.notes`,
+      pour ne pas rejeter une configuration exportée avant ce chantier) et côté client
+      (un `kind` non reconnu est rendu comme une page `canvas` ordinaire).
+    - **Modale de page** (créer avec nom + type, renommer) : remplace les trois
+      `prompt()`/`prompt()` enchaînés du navigateur, portée volontairement limitée à
+      ce flux (demande explicite). Premier composant modal générique du genre dans
+      l'outil, sur le patron `.modal`/`.mini-modal` déjà utilisé par l'édition de
+      widget.
+    - **Calendrier** : vue jour (bascule mois/jour), heure/lieu/adresse/durée sur les
+      événements. `sortByTime` (logique pure, testée) trie les événements sans heure
+      en premier — utilisé par les deux vues.
+    - **Kanban** : couleur de carte (le champ `card.label` existait déjà dans les
+      données mais n'était jamais exposé côté interface), densité d'affichage
+      (compact/normal/grand, par tableau), largeur de colonne réglable par glissement
+      (`col.width`, remplace la valeur fixe 288px). Palette de couleurs partagée avec
+      le tableau blanc (`SOFT_PALETTE`), plus dupliquée deux fois.
+    - **Tableau blanc, réécriture complète (MVP diagramme, pas la parité draw.io)** :
+      passage d'un système de notes en `<div>` positionnés en absolu à un rendu SVG —
+      formes (note, rectangle, ellipse, losange, texte), trait à main levée, et
+      connecteurs fléchés entre formes, ancrés à leur bord et recalculés en direct
+      quand une forme bouge. `page.notes` migré une fois vers `page.shapes` (type
+      `note`, apparence inchangée) via `getShapes`. Nouvelle géométrie pure et testée
+      dans `osm-core.js` : `getShapes`, `getConnectors`, `clampShapePos`,
+      `shapeEdgePoint` (ancrage réel pour l'ellipse, approximation par le rectangle
+      englobant pour le losange — simplification MVP assumée), `connectorPoints`,
+      `resizeShape`, `pathBBox`. `getWhiteboard`/`clampNote` retirés (plus aucun
+      appelant, remplacés). Formes/connecteurs/déplacement/redimensionnement/style
+      réservés au mode édition (même principe que les notes de la version
+      précédente : la zone de texte est désactivée en édition pour laisser la main
+      aux actions structurelles) ; `lib/validate.js` étendu (`shapesPerPage`,
+      `connectorsPerPage`).
+    - Non fait, hors périmètre assumé de cette itération : calques, groupes, export
+      SVG/PNG, pages multiples pour le tableau blanc.
+    - Suites revérifiées : conventions (113/113, un contrôle de plus qu'en v16),
+      `npm test` (279/279, dont les nouvelles suites `sortByTime`/`getShapes`/
+      `getConnectors`/`clampShapePos`/`shapeEdgePoint`/`connectorPoints`/
+      `resizeShape`/`pathBBox` et les tests `validateConfig` shapes/connectors).
+      **Vérification visuelle manuelle impossible dans cet environnement** (pas
+      d'outil de rendu navigateur) : le conteneur Docker est reconstruit et démarré
+      (port 3000) pour permettre au propriétaire de vérifier de son côté, en
+      particulier le tableau blanc (SVG + `foreignObject`), le risque de régression
+      le plus élevé de cette itération.
 
 Décision transverse (COMMUN SUITE) : l'intégration inter-outils (widgets alertes/compteurs
 tirés d'OSM-ITAM, OSM-INCIDENT, etc.) est volontairement REPORTÉE à la fin, quand tous les
@@ -310,9 +368,9 @@ outils exposeront une API de lecture à jeton.
    (`ratelimit.js`, `atomic.js`, `http.js`, `sanitize.js`, `backup.js`, `audit.js`,
    `exchange.js` restent hors de son périmètre, pas auditée si l'outil en a des
    équivalents locaux).
-1. **Intégration suite** : côté dashboard, FAIT (v5.3) — les cinq widgets et le contrat
-   d'API existent. Reste à faire CÔTÉ OUTILS SOURCES : chacun (ITAM, INCIDENT, GRC,
-   RISQUE, BDC) doit exposer `GET /api/summary` conforme au contrat de `lib/osm-suite.js`,
+1. **Intégration suite** : côté dashboard, FAIT (v5.3) — les quatre widgets et le contrat
+   d'API existent. Reste à faire CÔTÉ OUTILS SOURCES : chacun (ITAM, INCIDENT, GRC, BDC)
+   doit exposer `GET /api/summary` conforme au contrat de `lib/osm-suite.js`,
    et un mécanisme de jeton de lecture. Tant que ce n'est pas fait, les widgets restent
    en mode « lien enrichi » — ce qui est volontaire et fonctionnel.
 2. Rotation automatique des pages en mode kiosque (écran mural).
@@ -320,8 +378,9 @@ outils exposeront une API de lecture à jeton.
 4. PWA installable.
 5. Pages privées par utilisateur (le dashboard est aujourd'hui entièrement partagé).
 6. Facettes croisées dans le widget Cartographie (filtrer par plusieurs tags à la fois).
-7. (Tous les types de page plein écran envisagés sont faits : kanban, calendar,
-   whiteboard v5.4–5.5 ; wall, osmboard v5.6.)
+7. Tableau blanc : calques, groupes, export SVG/PNG, pages multiples — hors périmètre
+   assumé du MVP diagramme (point 17). `wall`/`osmboard` (v5.6) retirés depuis (point 17),
+   redondants avec la grille de widgets classique.
 14. **v5.7 (mise en conformité socle)** : S3 CSRF (`lib/csrf.js` + enveloppe fetch),
     format de hachage `<sel hex>:<hash hex>` avec migration transparente de l'ancien
     `scrypt$…`, variables `ADMIN_*`, cookie `osm.dashboard.sid`, `sameSite=lax` / 8 h,

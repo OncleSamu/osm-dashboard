@@ -399,7 +399,7 @@ describe('moveKanbanCard', () => {
 /* ==================================================================
  * Calendrier (grille de mois) et Tableau blanc
  * ================================================================== */
-const { daysInMonth, monthMatrix, shiftMonth, getWhiteboard, clampNote } = require('../public/osm-core');
+const { daysInMonth, monthMatrix, shiftMonth, sortByTime } = require('../public/osm-core');
 
 describe('monthMatrix', () => {
     test('janvier 2024 commence un lundi (offset 0)', () => {
@@ -435,81 +435,128 @@ describe('shiftMonth', () => {
     });
 });
 
-describe('getWhiteboard / clampNote', () => {
-    test('crée un tableau de notes vide', () => {
+describe('sortByTime', () => {
+    test('trie par heure croissante', () => {
+        const events = [{ title: 'C', time: '14:00' }, { title: 'A', time: '09:00' }, { title: 'B', time: '10:30' }];
+        assert.deepEqual(sortByTime(events).map(e => e.title), ['A', 'B', 'C']);
+    });
+    test('les événements sans heure passent en premier', () => {
+        const events = [{ title: 'avec heure', time: '09:00' }, { title: 'journée entière' }];
+        assert.deepEqual(sortByTime(events).map(e => e.title), ['journée entière', 'avec heure']);
+    });
+    test('ne mute pas le tableau d\'origine', () => {
+        const events = [{ title: 'B', time: '10:00' }, { title: 'A', time: '09:00' }];
+        const sorted = sortByTime(events);
+        assert.notStrictEqual(sorted, events);
+        assert.equal(events[0].title, 'B');   // ordre d'origine inchangé
+    });
+});
+
+const {
+    getShapes, getConnectors, clampShapePos, shapeEdgePoint, connectorPoints,
+    resizeShape, pathBBox
+} = require('../public/osm-core');
+
+describe('getShapes — migration et réparation', () => {
+    test('crée un tableau de formes vide', () => {
         const page = { id: 'p' };
-        assert.deepEqual(getWhiteboard(page), []);
-        assert.ok(Array.isArray(page.notes));
+        assert.deepEqual(getShapes(page), []);
+        assert.ok(Array.isArray(page.shapes));
     });
-    test('répare une note sans coordonnées', () => {
-        const page = { notes: [{ text: 'sans xy' }] };
-        const n = getWhiteboard(page)[0];
-        assert.equal(typeof n.x, 'number');
-        assert.equal(typeof n.y, 'number');
+    test('migre les anciennes notes (page.notes) en formes de type note', () => {
+        const page = { notes: [{ id: 'n1', x: 10, y: 20, text: 'salut', color: '#123456' }] };
+        const shapes = getShapes(page);
+        assert.equal(shapes.length, 1);
+        assert.equal(shapes[0].type, 'note');
+        assert.equal(shapes[0].x, 10);
+        assert.equal(shapes[0].y, 20);
+        assert.equal(shapes[0].text, 'salut');
+        assert.equal(shapes[0].fill, '#123456');
+        assert.equal(page.notes, undefined);   // migration à usage unique
     });
+    test('répare une forme sans coordonnées ni dimensions', () => {
+        const page = { shapes: [{ id: 's1', type: 'rect', text: 'sans xy' }] };
+        const s = getShapes(page)[0];
+        assert.equal(typeof s.x, 'number');
+        assert.equal(typeof s.y, 'number');
+        assert.equal(typeof s.w, 'number');
+        assert.equal(typeof s.h, 'number');
+    });
+    test('idempotent : rappeler getShapes ne remigre pas', () => {
+        const page = { notes: [{ id: 'n1', x: 0, y: 0 }] };
+        getShapes(page);
+        page.shapes.push({ id: 's2', type: 'text', x: 5, y: 5 });
+        const shapes = getShapes(page);
+        assert.equal(shapes.length, 2);   // pas de doublon, pas de perte
+    });
+});
+
+describe('getConnectors', () => {
+    test('crée un tableau de connecteurs vide', () => {
+        const page = { id: 'p' };
+        assert.deepEqual(getConnectors(page), []);
+        assert.ok(Array.isArray(page.connectors));
+    });
+});
+
+describe('clampShapePos', () => {
     test('borne la position dans la surface', () => {
-        assert.deepEqual(clampNote(-50, -50, 1000, 800), { x: 0, y: 0 });
-        const c = clampNote(5000, 5000, 1000, 800, 200, 120);
-        assert.deepEqual(c, { x: 800, y: 680 });
+        assert.deepEqual(clampShapePos(-50, -50, 200, 120, 1000, 800), { x: 0, y: 0 });
+        assert.deepEqual(clampShapePos(5000, 5000, 200, 120, 1000, 800), { x: 800, y: 680 });
     });
 });
 
-/* ==================================================================
- * Mur de supervision : collecte des moniteurs
- * ================================================================== */
-const { MONITOR_TYPES, collectMonitors } = require('../public/osm-core');
-
-describe('collectMonitors', () => {
-    const config = {
-        pages: [
-            { id: 'p1', name: 'Réseau', blocks: [
-                { id: 'b1', type: 'status', url: 'https://a.com', title: 'Site A' },
-                { id: 'b2', type: 'kuma', url: 'https://kuma/status/x' },
-                { id: 'b3', type: 'link', url: 'https://autre.com' }   // pas un moniteur
-            ]},
-            { id: 'p2', name: 'Système', blocks: [
-                { id: 'b4', type: 'docker' },
-                { id: 'b5', type: 'status', url: 'https://a.com' }      // doublon de b1
-            ]},
-            { id: 'wall', name: 'Mur', kind: 'wall', blocks: [], monitors: [
-                { type: 'status', url: 'https://propre-au-mur.com', title: 'Cible mur' }
-            ]}
-        ]
-    };
-    const wall = config.pages[2];
-
-    test('agrège les moniteurs des pages de widgets', () => {
-        const mons = collectMonitors(config, wall);
-        const urls = mons.map(m => m.type + ':' + m.url);
-        assert.ok(urls.includes('status:https://a.com'));
-        assert.ok(urls.includes('kuma:https://kuma/status/x'));
-        assert.ok(urls.includes('docker:'));
+describe('shapeEdgePoint', () => {
+    test('rectangle : ancrage à droite quand la cible est à droite', () => {
+        const rect = { type: 'rect', x: 0, y: 0, w: 100, h: 60 };
+        const p = shapeEdgePoint(rect, 1000, 30);   // cible loin à droite, même hauteur que le centre
+        assert.equal(p.x, 100);
+        assert.equal(Math.round(p.y), 30);
     });
-
-    test('ignore les widgets non-moniteurs', () => {
-        const mons = collectMonitors(config, wall);
-        assert.ok(!mons.some(m => m.type === 'link'));
+    test('ellipse : le point est sur le contour (équation de l\'ellipse ≈ 1)', () => {
+        const el = { type: 'ellipse', x: 0, y: 0, w: 100, h: 60 };
+        const p = shapeEdgePoint(el, 1000, 1000);
+        const rx = 50, ry = 30, cx = 50, cy = 30;
+        const eq = ((p.x - cx) ** 2) / (rx ** 2) + ((p.y - cy) ** 2) / (ry ** 2);
+        assert.ok(Math.abs(eq - 1) < 1e-9);
     });
-
-    test('dédoublonne un même service surveillé deux fois', () => {
-        const mons = collectMonitors(config, wall);
-        assert.equal(mons.filter(m => m.type === 'status' && m.url === 'https://a.com').length, 1);
-    });
-
-    test('inclut les cibles propres au mur', () => {
-        const mons = collectMonitors(config, wall);
-        assert.ok(mons.some(m => m.url === 'https://propre-au-mur.com' && m.source === null));
-    });
-
-    test('marque la provenance (nom de page ou null si propre au mur)', () => {
-        const mons = collectMonitors(config, wall);
-        const siteA = mons.find(m => m.url === 'https://a.com');
-        assert.equal(siteA.source, 'Réseau');
-    });
-
-    test('n\'agrège pas les blocs de la page mur elle-même', () => {
-        // La page mur n'a pas de blocks moniteurs ; seule sa liste monitors compte.
-        const mons = collectMonitors(config, wall);
-        assert.equal(mons.length, 4); // a.com, kuma, docker, cible-mur
+    test('cible confondue avec le centre : renvoie le centre sans erreur', () => {
+        const rect = { type: 'rect', x: 0, y: 0, w: 100, h: 60 };
+        assert.deepEqual(shapeEdgePoint(rect, 50, 30), { x: 50, y: 30 });
     });
 });
+
+describe('connectorPoints', () => {
+    test('relie deux rectangles côte à côte par leurs bords en regard', () => {
+        const a = { type: 'rect', x: 0, y: 0, w: 100, h: 100 };
+        const b = { type: 'rect', x: 300, y: 0, w: 100, h: 100 };
+        const pts = connectorPoints(a, b);
+        assert.equal(pts.x1, 100);   // bord droit de a
+        assert.equal(pts.x2, 300);   // bord gauche de b
+    });
+});
+
+describe('resizeShape', () => {
+    test('poignée se (bas-droite) : largeur/hauteur augmentent, position fixe', () => {
+        const s = { x: 10, y: 10, w: 100, h: 60 };
+        assert.deepEqual(resizeShape(s, 'se', 20, 30), { x: 10, y: 10, w: 120, h: 90 });
+    });
+    test('poignée nw (haut-gauche) : position ET taille bougent ensemble', () => {
+        const s = { x: 10, y: 10, w: 100, h: 60 };
+        assert.deepEqual(resizeShape(s, 'nw', 20, 10), { x: 30, y: 20, w: 80, h: 50 });
+    });
+    test('ne descend jamais sous la taille minimale', () => {
+        const s = { x: 10, y: 10, w: 40, h: 40 };
+        const r = resizeShape(s, 'se', -1000, -1000, 30);
+        assert.equal(r.w, 30);
+        assert.equal(r.h, 30);
+    });
+});
+
+describe('pathBBox', () => {
+    test('boîte englobante d\'un tracé', () => {
+        const pts = [{ x: 10, y: 50 }, { x: 80, y: 5 }, { x: 40, y: 90 }];
+        assert.deepEqual(pathBBox(pts), { x: 10, y: 5, w: 70, h: 85 });
+    });
+});
+

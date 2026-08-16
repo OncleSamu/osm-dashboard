@@ -1261,6 +1261,12 @@ body:not(.editing-active) .card:hover {
 .mini-modal h3 { margin: 0 0 16px; font-size: 1.05rem; }
 .mini-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
+/* ---- Grille de choix du type de page (modale de page) ---- */
+.page-type-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.page-type-option { padding: 10px 12px; }
+.page-type-option .info h4 { margin: 0 0 2px; }
+.page-type-option .info p { margin: 0; }
+
 /* Onglet en cours de déplacement */
 .tab-btn.dragging { opacity: .4; }
 .editing-active .tab-btn[draggable="true"] { cursor: grab; }
@@ -1328,15 +1334,29 @@ body:not(.editing-active) .card:hover {
 body.page-fullscreen #canvas-container {
     padding: 0; height: calc(100vh - var(--header-h, 120px)); overflow: hidden;
 }
+.kanban-toolbar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 16px 0;
+}
 .kanban {
     display: flex; gap: 14px; height: 100%; padding: 16px;
     overflow-x: auto; align-items: flex-start; box-sizing: border-box;
 }
 .kanban-col {
-    display: flex; flex-direction: column; flex: 0 0 288px; max-height: 100%;
+    position: relative; display: flex; flex-direction: column; flex: 0 0 288px; max-height: 100%;
     background: color-mix(in srgb, var(--card-bg) 60%, transparent);
     border: 1px solid var(--border); border-radius: 12px;
 }
+.kanban-col-resize {
+    position: absolute; top: 0; right: -8px; bottom: 0; width: 16px; cursor: col-resize; z-index: 2;
+}
+.kanban-col-resize::after { content: ''; position: absolute; top: 6px; bottom: 6px; left: 7px; width: 2px; border-radius: 1px; background: transparent; }
+.kanban-col-resize:hover::after, .kanban-col-resize.resizing::after { background: var(--primary-color); }
+
+/* Densité d'affichage (page.density) : n'affecte que les cartes. */
+.kanban.density-compact .kanban-card { padding: 5px 9px; font-size: .78rem; }
+.kanban.density-compact .kanban-cards { gap: 5px; padding: 7px; }
+.kanban.density-large .kanban-card { padding: 14px 16px; font-size: .95rem; }
+.kanban.density-large .kanban-cards { gap: 11px; padding: 13px; }
 .kanban-col-head {
     display: flex; align-items: center; gap: 8px;
     padding: 12px 14px; border-bottom: 1px solid var(--border);
@@ -1366,7 +1386,13 @@ body.page-fullscreen #canvas-container {
 .kanban-card:hover { border-color: color-mix(in srgb, var(--primary-color) 40%, transparent); }
 .kanban-card.dragging { opacity: .4; cursor: grabbing; }
 .kanban-card-text { padding-right: 16px; }
-.kanban-card-label { display: block; width: 36px; height: 5px; border-radius: 3px; margin-bottom: 7px; }
+.kanban-card-label {
+    display: block; width: 36px; height: 5px; border-radius: 3px; margin-bottom: 7px;
+    padding: 0; border: none; background: color-mix(in srgb, var(--text-muted) 40%, transparent); cursor: default;
+}
+button.kanban-card-label { cursor: pointer; }
+button.kanban-card-label.empty { background: transparent; border: 1px dashed var(--border); }
+button.kanban-card-label:hover { border-color: var(--primary-color); }
 .kanban-card-del {
     position: absolute; top: 6px; right: 6px;
     background: none; border: none; color: var(--text-muted); cursor: pointer;
@@ -1449,101 +1475,83 @@ body.page-fullscreen #canvas-container {
 .calp-del { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: .72rem; }
 .calp-del:hover { color: var(--danger); }
 .calp-add { display: flex; flex-direction: column; gap: 8px; }
-.calp-add input[type=text] { padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-color); color: var(--text-main); font: inherit; }
+.calp-add input[type=text], .calp-add input[type=time], .calp-add input[type=number] {
+    padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg-color); color: var(--text-main); font: inherit; width: 100%; box-sizing: border-box;
+}
 .calp-add-row { display: flex; gap: 8px; align-items: center; }
-.calp-add-row input[type=color] { width: 38px; height: 34px; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: pointer; }
+.calp-add-row input[type=time], .calp-add-row input[type=number] { flex: 1; }
+.calp-add-row input[type=color] { width: 38px; height: 34px; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: pointer; flex-shrink: 0; }
 .calp-hint { margin-top: 30px; text-align: center; }
+.calp-ev-details { font-size: .74rem; color: var(--text-muted); margin-top: 1px; }
+
+/* ---- Vue jour ---- */
+.calp-view-switch { display: flex; gap: 4px; margin-left: auto; }
+.calp-head .calp-view-switch { margin-left: 8px; }
+.calp-today-btn + .calp-view-switch { margin-left: 8px; }
+.calp-view-switch button {
+    width: auto; padding: 0 12px; height: 34px; border-radius: 8px; font-size: .82rem;
+    background: var(--card-bg); border: 1px solid var(--border); color: var(--text-main); cursor: pointer;
+}
+.calp-view-switch button.on { border-color: var(--primary-color); background: rgba(59,130,246,.15); color: var(--primary-color); }
+.calp-main-day { overflow: hidden; }
+.calp-allday { margin-bottom: 10px; }
+.calp-day-hours { flex: 1; overflow-y: auto; border-top: 1px solid var(--border); }
+.calp-hour-row { display: flex; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--border); }
+.calp-hour-label { flex: 0 0 52px; padding: 6px 0; font-size: .72rem; color: var(--text-muted); text-align: right; }
+.calp-hour-events { flex: 1; padding: 4px 0; display: flex; flex-direction: column; gap: 4px; }
+.calp-hour-ev {
+    display: flex; align-items: flex-start; gap: 8px; padding: 5px 9px;
+    background: var(--card-bg); border: 1px solid var(--border); border-left: 3px solid var(--primary-color);
+    border-radius: 6px;
+}
+.calp-hour-ev .calp-list-title { flex: 1; font-size: .82rem; }
 
 /* ==================================================================
-   PAGE TABLEAU BLANC (plein écran)
+   PAGE TABLEAU BLANC (plein écran) — MVP diagramme
    ================================================================== */
-.whiteboard {
-    position: relative; height: 100%; overflow: hidden;
+.whiteboard-page { height: 100%; display: flex; flex-direction: column; }
+.wb-toolbar {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--card-bg) 60%, transparent);
+}
+.wb-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.wb-tools button {
+    padding: 6px 11px; border-radius: 7px; cursor: pointer; font: inherit; font-size: .8rem;
+    background: var(--card-bg); border: 1px solid var(--border); color: var(--text-main);
+}
+.wb-tools button.on { border-color: var(--primary-color); background: rgba(59,130,246,.15); color: var(--primary-color); }
+.wb-style { display: flex; align-items: center; gap: 12px; margin-left: auto; flex-wrap: wrap; }
+.wb-style label { display: flex; align-items: center; gap: 5px; font-size: .78rem; color: var(--text-muted); }
+.wb-style input[type=color] { width: 30px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; padding: 0; }
+.wb-style input[type=number] { width: 52px; padding: 5px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-color); color: var(--text-main); font: inherit; }
+.wb-style-hint { margin: 0 0 0 auto; font-size: .8rem; }
+
+.wb-canvas-wrap {
+    flex: 1; position: relative; overflow: hidden;
     background-image: radial-gradient(var(--border) 1px, transparent 1px);
     background-size: 24px 24px;
 }
-.wb-note {
-    position: absolute; width: 200px; min-height: 120px;
-    display: flex; flex-direction: column;
-    background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px;
-    box-shadow: 0 4px 14px rgba(0,0,0,.35);
+.wb-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.wb-canvas defs marker path { fill: var(--text-muted); }
+.wb-connector { stroke: var(--text-muted); stroke-width: 2px; }
+.wb-preview { fill: none; stroke: var(--primary-color); stroke-width: 2px; stroke-dasharray: 5 4; pointer-events: none; }
+
+.wb-shape-g rect, .wb-shape-g ellipse, .wb-shape-g polygon { cursor: grab; }
+.wb-shape-g.selected rect:not(.wb-handle), .wb-shape-g.selected ellipse, .wb-shape-g.selected polygon {
+    filter: drop-shadow(0 0 0 2px var(--primary-color));
 }
-.wb-note.dragging { opacity: .85; box-shadow: 0 10px 28px rgba(0,0,0,.5); z-index: 10; }
-.wb-note-bar {
-    display: flex; align-items: center; justify-content: flex-end; gap: 4px;
-    padding: 4px 6px; cursor: grab; border-bottom: 1px solid var(--border);
-    touch-action: none;
-}
-.wb-note.dragging .wb-note-bar { cursor: grabbing; }
-.wb-color, .wb-del { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: .74rem; padding: 2px 4px; border-radius: 4px; }
-.wb-color { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--text-muted); }
-.wb-color:hover { border-color: var(--primary-color); }
-.wb-del:hover { color: var(--danger); }
-.wb-text {
+.wb-handle { fill: var(--primary-color); stroke: #fff; stroke-width: 1px; cursor: nwse-resize; }
+
+.wb-shape-text-wrap { width: 100%; height: 100%; display: flex; }
+.wb-shape-text {
     flex: 1; border: none; background: none; resize: none; outline: none;
     padding: 8px 10px; color: var(--text-main); font: inherit; font-size: .86rem; line-height: 1.4;
+    text-align: center;
 }
-.wb-add {
-    position: absolute; top: 14px; left: 14px; z-index: 5;
-    padding: 8px 14px; border-radius: 8px; cursor: pointer; font: inherit; font-weight: 600;
-    background: var(--primary-color); color: #fff; border: none;
-}
-.wb-add:hover { filter: brightness(1.1); }
-
-/* ==================================================================
-   PAGE MUR DE SUPERVISION (NOC)
-   ================================================================== */
-.wall { height: 100%; overflow-y: auto; padding: 16px; box-sizing: border-box; }
-.wall-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 14px;
-}
-.wall-tile {
-    display: flex; flex-direction: column; gap: 8px; padding: 14px;
-    background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
-    min-height: 150px;
-}
-.wall-tile-head { display: flex; align-items: center; gap: 8px; }
-.wall-tile-type {
-    font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
-    padding: 2px 8px; border-radius: 6px;
-    background: color-mix(in srgb, var(--primary-color) 15%, transparent); color: var(--primary-color);
-}
-.wall-tile-src { font-size: .7rem; color: var(--text-muted); margin-left: auto; }
-.wall-tile-src.own { color: var(--primary-color); font-weight: 600; }
-.wall-del { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: .74rem; margin-left: 4px; }
-.wall-del:hover { color: var(--danger); }
-.wall-tile-title { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wall-tile-body { flex: 1; font-size: .85rem; }
-.wall-empty { text-align: center; padding: 60px 20px; max-width: 520px; margin: 0 auto; }
-.wall-empty p { margin: 0 0 12px; }
-.wall-add-btn { margin-top: 16px; }
-
-/* ==================================================================
-   PAGE TABLEAU DE BORD SUITE OSM
-   ================================================================== */
-.osmboard { height: 100%; overflow-y: auto; padding: 16px; box-sizing: border-box; }
-.osmboard-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 16px;
-}
-.osmboard-card {
-    display: flex; flex-direction: column;
-    background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
-    overflow: hidden; min-height: 200px;
-}
-.osmboard-card-head {
-    display: flex; align-items: center; gap: 10px; padding: 14px 16px;
-    border-bottom: 1px solid var(--border);
-}
-.osmboard-card-head .w-ico { width: 22px; height: 22px; color: var(--primary-color); }
-.osmboard-card-head strong { font-size: 1rem; }
-.osmboard-cfg {
-    margin-left: auto; padding: 4px 10px; border-radius: 6px; cursor: pointer;
-    background: none; border: 1px solid var(--border); color: var(--text-muted); font: inherit; font-size: .74rem;
-}
-.osmboard-cfg:hover { border-color: var(--primary-color); color: var(--primary-color); }
-.osmboard-card-body { flex: 1; padding: 16px; }
+.wb-shape-text-note .wb-shape-text, .wb-shape-text-text .wb-shape-text { text-align: left; }
+.wb-shape-text:disabled { cursor: grab; }
 
 /* S15 : bandeau mot de passe par défaut */
 .default-pass-banner {
