@@ -188,8 +188,12 @@ const port = manifeste.port;
 verifie('1', 'port publié <port outil>:3000 dans docker-compose',
   new RegExp('"?' + port + ':3000"?').test(compose), 'attendu ' + port + ':3000');
 
+// [^,\n]* (plutôt que \s*) : tolère un nom conditionnel (chantier 4 option B,
+// `name: COOKIE_DOMAIN ? 'osm.sso.sid' : 'osm.bdc.sid'`) tant que le nom
+// canonique de l'outil reste écrit tel quel dans le source, sur la même
+// instruction.
 verifie('8', 'cookie de session nommé ' + manifeste.cookie,
-  new RegExp('name:\\s*[\'"]' + manifeste.cookie.replace(/\./g, '\\.') + '[\'"]').test(serveur));
+  new RegExp('name:[^,\\n]*[\'"]' + manifeste.cookie.replace(/\./g, '\\.') + '[\'"]').test(serveur));
 verifie('8', 'cookie non suffixé « osm.sid » absent', !/name:\s*['"]osm\.sid['"]/.test(serveur));
 
 for (const v of (manifeste.variablesAttendues || [])) {
