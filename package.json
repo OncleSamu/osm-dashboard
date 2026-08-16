@@ -16,6 +16,9 @@
     "express": "^5.2.1",
     "express-session": "^1.19.0"
   },
+  "devDependencies": {
+    "puppeteer-core": "^25.7.0"
+  },
   "optionalDependencies": {
     "dockerode": "^4.0.2",
     "net-snmp": "^3.11.2"
