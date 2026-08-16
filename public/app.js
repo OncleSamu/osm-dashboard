@@ -1804,9 +1804,15 @@ function wireWhiteboard(svg, page) {
         const shapeEl = e.target.closest('[data-shape]');
         // La zone de texte occupe toute la forme ; en édition elle est
         // désactivée (comme l'ancienne note), donc un clic dessus doit
-        // quand même pouvoir démarrer un glissement — seule une zone de
-        // texte ACTIVE (hors édition) ou un vrai bouton doivent l'empêcher.
-        const onControl = (e.target.tagName === 'TEXTAREA' && !e.target.disabled) || e.target.closest('[data-action]');
+        // quand même pouvoir sélectionner/déplacer — seule une zone de texte
+        // ACTIVE (hors édition) doit l'empêcher. Bogue réel trouvé et corrigé
+        // ici : la zone de texte porte elle-même data-action="wb-edit-text"
+        // (pour sa propre sauvegarde au focusout) — un `closest('[data-action]')`
+        // la détectait donc comme un « vrai bouton » même désactivée, ce qui
+        // empêchait silencieusement toute sélection d'une forme existante.
+        // Il n'y a rien d'autre à protéger ici : aucun autre élément du canevas
+        // SVG ne porte data-action (les poignées utilisent data-wb-handle).
+        const onControl = e.target.tagName === 'TEXTAREA' && !e.target.disabled;
 
         if (tool === 'connector') {
             if (shapeEl) {
