@@ -349,12 +349,21 @@ Le client envoie la config COMPLÈTE à chaque sauvegarde (debounce) ; le serveu
       « vrai bouton » même désactivée (mode édition), bloquant silencieusement
       toute sélection. Clause retirée, le test tagName+`disabled` suffisait déjà.
       Suites revérifiées après correctif, inchangées.
-    - **Trouvé au passage, hors périmètre de cette itération** : `public/login.html`
-      contient un `<script>` inline, bloqué par la CSP (`script-src 'self'`, sans
+    - **Trouvé au passage puis corrigé sur demande explicite** : `public/login.html`
+      contenait un `<script>` inline, bloqué par la CSP (`script-src 'self'`, sans
       `unsafe-inline` ni nonce) — confirmé via la console du navigateur headless.
-      Effet réel : le thème personnalisé ne s'applique jamais sur la page de
-      connexion, et le bandeau d'erreur après un login raté ne s'affiche jamais.
-      Bogue préexistant, sans lien avec ce chantier ; non corrigé ici (pas demandé).
+      Effet réel avant correctif : le thème personnalisé ne s'appliquait jamais sur
+      la page de connexion, et le bandeau d'erreur après un login raté ne
+      s'affichait jamais — silencieusement, sans erreur visible pour l'utilisateur.
+      Corrigé en extrayant le script vers `public/login.js` (fichier externe,
+      chargé en `defer`, même convention que `osm-core.js`/`app.js` sur les autres
+      pages), sans passer par un nonce ni un hash CSP (plus fragile : casse au
+      moindre octet changé dans le script). Bogue préexistant, sans lien avec ce
+      chantier. Vérifié en conditions réelles : `--bg-color` (et les autres
+      variables de thème) bien appliquées sur `/login.html`, bandeau
+      « Identifiants incorrects » bien affiché sur `?error=1`, aucune erreur
+      console. Suites revérifiées : conventions (114/114, un contrôle de plus),
+      `npm test` (279/279, inchangé).
 
 Décision transverse (COMMUN SUITE) : l'intégration inter-outils (widgets alertes/compteurs
 tirés d'OSM-ITAM, OSM-INCIDENT, etc.) est volontairement REPORTÉE à la fin, quand tous les
