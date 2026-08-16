@@ -332,11 +332,29 @@ Le client envoie la config COMPLÈTE à chaque sauvegarde (debounce) ; le serveu
       `npm test` (279/279, dont les nouvelles suites `sortByTime`/`getShapes`/
       `getConnectors`/`clampShapePos`/`shapeEdgePoint`/`connectorPoints`/
       `resizeShape`/`pathBBox` et les tests `validateConfig` shapes/connectors).
-      **Vérification visuelle manuelle impossible dans cet environnement** (pas
-      d'outil de rendu navigateur) : le conteneur Docker est reconstruit et démarré
-      (port 3000) pour permettre au propriétaire de vérifier de son côté, en
-      particulier le tableau blanc (SVG + `foreignObject`), le risque de régression
-      le plus élevé de cette itération.
+    - **Vérification visuelle en conditions réelles, finalement possible** : Chrome
+      est disponible sur l'hôte (`/usr/bin/google-chrome`), piloté en headless via
+      `puppeteer-core` (installé à part, hors du projet, pointé sur ce binaire —
+      aucune dépendance ajoutée à l'outil). Scénario complet rejoué dans le
+      conteneur Docker : connexion, création de page tableau blanc via la modale,
+      dessin d'un rectangle et d'une ellipse, connecteur fléché entre les deux,
+      sélection (poignées + panneau de style), suppression (connecteur associé
+      nettoyé avec la forme), note avec texte, persistance après rechargement.
+      **Bogue réel trouvé et corrigé à cette occasion** : impossible de
+      resélectionner une forme après l'avoir désélectionnée (seule la sélection
+      automatique à la création, un chemin de code différent, fonctionnait). Cause :
+      la zone de texte de la forme porte elle-même `data-action="wb-edit-text"`
+      (pour sa propre sauvegarde) ; le garde-fou `onControl` du `pointerdown`
+      testait aussi `closest('[data-action]')`, qui la détectait donc comme un
+      « vrai bouton » même désactivée (mode édition), bloquant silencieusement
+      toute sélection. Clause retirée, le test tagName+`disabled` suffisait déjà.
+      Suites revérifiées après correctif, inchangées.
+    - **Trouvé au passage, hors périmètre de cette itération** : `public/login.html`
+      contient un `<script>` inline, bloqué par la CSP (`script-src 'self'`, sans
+      `unsafe-inline` ni nonce) — confirmé via la console du navigateur headless.
+      Effet réel : le thème personnalisé ne s'applique jamais sur la page de
+      connexion, et le bandeau d'erreur après un login raté ne s'affiche jamais.
+      Bogue préexistant, sans lien avec ce chantier ; non corrigé ici (pas demandé).
 
 Décision transverse (COMMUN SUITE) : l'intégration inter-outils (widgets alertes/compteurs
 tirés d'OSM-ITAM, OSM-INCIDENT, etc.) est volontairement REPORTÉE à la fin, quand tous les
