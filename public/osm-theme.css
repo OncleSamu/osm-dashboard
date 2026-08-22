@@ -141,3 +141,34 @@ input[type="number"], input[type="date"], select, textarea {
   font-family: inherit;
   font-size: 0.95rem;
 }
+
+/* --- Variante de bouton "outline" (OSM-INFRA, OSM-ANNUAIRE) ----------------
+   Ces deux outils partageaient un .btn local quasi identique (bordure visible,
+   fond --panel-2) au lieu du bouton plein par defaut ci-dessus : une vraie
+   duplication, pas une divergence de charte, extraite ici (chantier 2,
+   reliquat). Porte au niveau du document (classe sur <body>) et non sur
+   chaque bouton, pour ne manquer aucun bouton genere dynamiquement en JS.
+   --panel-2 n'est pas une variable de charte commune : elle reste declaree
+   localement par ces deux outils (meme valeur, #0b1220), ce bloc s'appuie
+   dessus par la cascade normale des variables CSS. --- */
+
+body.osm-btn-outline .btn {
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text-color);
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: .88rem;
+  display: inline-flex; align-items: center; gap: 7px;
+  line-height: 1;
+}
+body.osm-btn-outline .btn:hover { border-color: var(--primary-color); }
+body.osm-btn-outline .btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+body.osm-btn-outline .btn.primary { background: var(--primary-color); border-color: var(--primary-color); color: #fff; }
+body.osm-btn-outline .btn.secondary { background: var(--panel-2); }
+body.osm-btn-outline .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+body.osm-btn-outline .btn.success { background: var(--green); border-color: var(--green); color: #06210f; }
+body.osm-btn-outline .btn.small { padding: 5px 10px; font-size: .78rem; }
+body.osm-btn-outline .btn:disabled { opacity: .5; cursor: not-allowed; }
+body.osm-btn-outline .btn .ico { width: 15px; height: 15px; }
