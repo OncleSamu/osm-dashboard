@@ -122,6 +122,9 @@ describe('Navigateur réel (headless) — login et tableau blanc', { skip }, () 
 
     let canvasBox;
     test('outil rectangle : dessiner une forme par glissement', async () => {
+        // rect/ellipse/... sont regroupés derrière le bouton « Formes » (popover).
+        await page.click('[data-action="wb-shapes-toggle"]');
+        await page.waitForSelector('[data-action="wb-tool"][data-tool="rect"]', { timeout: 3000 });
         await page.click('[data-action="wb-tool"][data-tool="rect"]');
         canvasBox = await page.$eval('.wb-canvas', el => {
             const r = el.getBoundingClientRect();
@@ -137,6 +140,8 @@ describe('Navigateur réel (headless) — login et tableau blanc', { skip }, () 
     });
 
     test('outil ellipse : dessiner une deuxième forme', async () => {
+        await page.click('[data-action="wb-shapes-toggle"]');
+        await page.waitForSelector('[data-action="wb-tool"][data-tool="ellipse"]', { timeout: 3000 });
         await page.click('[data-action="wb-tool"][data-tool="ellipse"]');
         await page.mouse.move(canvasBox.x + 420, canvasBox.y + 60);
         await page.mouse.down();
@@ -159,7 +164,10 @@ describe('Navigateur réel (headless) — login et tableau blanc', { skip }, () 
         await page.mouse.move(shapes[1].cx, shapes[1].cy, { steps: 10 });
         await page.mouse.up();
         await new Promise(r => setTimeout(r, 150));
-        const n = await page.$$eval('[data-connector]', els => els.length);
+        // .wb-connector (trait visible) : un par connecteur. .wb-connector-hit
+        // (trait invisible plus large, superposé pour la sélection) en double
+        // chaque data-connector — non compté ici.
+        const n = await page.$$eval('.wb-connector[data-connector]', els => els.length);
         assert.equal(n, 1);
     });
 
@@ -183,7 +191,7 @@ describe('Navigateur réel (headless) — login et tableau blanc', { skip }, () 
         await page.click('[data-action="wb-delete-selected"]');
         await new Promise(r => setTimeout(r, 150));
         assert.equal(await page.$$eval('.wb-shape-g[data-shape]', els => els.length), 1);
-        assert.equal(await page.$$eval('[data-connector]', els => els.length), 0);
+        assert.equal(await page.$$eval('.wb-connector[data-connector]', els => els.length), 0);
     });
 
     test('note : texte saisi hors mode édition, persistant après rechargement', async () => {
@@ -215,6 +223,83 @@ describe('Navigateur réel (headless) — login et tableau blanc', { skip }, () 
         await new Promise(r => setTimeout(r, 300));
         const texte = await page.$eval('.wb-shape-text-note .wb-shape-text', el => el.value);
         assert.equal(texte, 'Texte E2E');
+    });
+
+    test('formes supplémentaires : triangle et losange via le sélecteur « Formes »', async () => {
+        // Le test précédent est sorti du mode édition pour activer la zone de
+        // texte de la note (hors édition, plus de barre d'outils) : on y revient.
+        await page.click('#toggle-edit-mode');
+        await page.waitForSelector('.wb-toolbar', { timeout: 5000 });
+        await page.click('[data-action="wb-tool"][data-tool="select"]');
+        await page.click('[data-action="wb-shapes-toggle"]');
+        await page.waitForSelector('[data-action="wb-tool"][data-tool="triangle"]', { timeout: 3000 });
+        await page.click('[data-action="wb-tool"][data-tool="triangle"]');
+        await page.mouse.move(canvasBox.x + 80, canvasBox.y + 380);
+        await page.mouse.down();
+        await page.mouse.move(canvasBox.x + 220, canvasBox.y + 480, { steps: 5 });
+        await page.mouse.up();
+        await new Promise(r => setTimeout(r, 150));
+
+        await page.click('[data-action="wb-shapes-toggle"]');
+        await page.waitForSelector('[data-action="wb-tool"][data-tool="diamond"]', { timeout: 3000 });
+        await page.click('[data-action="wb-tool"][data-tool="diamond"]');
+        await page.mouse.move(canvasBox.x + 320, canvasBox.y + 380);
+        await page.mouse.down();
+        await page.mouse.move(canvasBox.x + 460, canvasBox.y + 480, { steps: 5 });
+        await page.mouse.up();
+        await new Promise(r => setTimeout(r, 150));
+
+        const types = await page.$$eval('.wb-shape-g[data-shape]', els => els.map(el => el.dataset.type));
+        assert.ok(types.includes('triangle'), 'un triangle doit avoir été créé');
+        assert.ok(types.includes('diamond'), 'un losange doit avoir été créé');
+    });
+
+    test('losange : centrage vertical du texte par défaut (régression corrigée)', async () => {
+        const wrapEl = await page.$('.wb-shape-text-diamond');
+        assert.ok(wrapEl, 'le losange doit avoir sa zone de texte');
+        const alignItems = await page.evaluate(el => getComputedStyle(el).alignItems, wrapEl);
+        assert.equal(alignItems, 'center', 'le texte du losange doit être centré verticalement par défaut');
+    });
+
+    test('connecteur : sélectionnable et stylable (couleur, pointillé)', async () => {
+        await page.click('[data-action="wb-tool"][data-tool="connector"]');
+        const shapes = await page.$$eval('.wb-shape-g[data-shape]', els => els.map(el => {
+            const r = el.getBoundingClientRect();
+            return { type: el.dataset.type, cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
+        }));
+        const from = shapes.find(s => s.type === 'triangle'), to = shapes.find(s => s.type === 'diamond');
+        await page.mouse.move(from.cx, from.cy);
+        await page.mouse.down();
+        await page.mouse.move(to.cx, to.cy, { steps: 10 });
+        await page.mouse.up();
+        await new Promise(r => setTimeout(r, 150));
+
+        await page.click('[data-action="wb-tool"][data-tool="select"]');
+        const hitBox = await page.$eval('.wb-connector-hit', el => {
+            const r = el.getBoundingClientRect();
+            return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        });
+        await page.mouse.click(hitBox.x, hitBox.y);
+        await new Promise(r => setTimeout(r, 150));
+        assert.ok(await page.$('[data-action="wb-conn-color"]'), 'le panneau de style d\'un connecteur doit apparaître après sélection');
+
+        await page.evaluate(() => {
+            const el = document.querySelector('[data-action="wb-conn-color"]');
+            el.value = '#ff0000';
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await new Promise(r => setTimeout(r, 200));
+        const stroke = await page.$eval('.wb-connector[data-connector]', el => el.style.stroke);
+        assert.equal(stroke, 'rgb(255, 0, 0)', 'la couleur choisie doit s\'appliquer au trait du connecteur');
+
+        await page.evaluate(() => {
+            const el = document.querySelector('[data-action="wb-conn-dash"]');
+            el.checked = true;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await new Promise(r => setTimeout(r, 200));
+        const dash = await page.$eval('.wb-connector[data-connector]', el => el.style.strokeDasharray);
+        assert.notEqual(dash, '', 'le pointillé choisi doit s\'appliquer au trait du connecteur');
     });
 
     test('aucune erreur console/page sur tout le scénario', () => {

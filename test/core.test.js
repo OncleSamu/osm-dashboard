@@ -514,7 +514,7 @@ describe('sortByTime', () => {
 
 const {
     getShapes, getConnectors, clampShapePos, shapeEdgePoint, connectorPoints,
-    resizeShape, pathBBox
+    resizeShape, pathBBox, SHAPE_POINTS
 } = require('../public/osm-core');
 
 describe('getShapes — migration et réparation', () => {
@@ -617,6 +617,70 @@ describe('pathBBox', () => {
     test('boîte englobante d\'un tracé', () => {
         const pts = [{ x: 10, y: 50 }, { x: 80, y: 5 }, { x: 40, y: 90 }];
         assert.deepEqual(pathBBox(pts), { x: 10, y: 5, w: 70, h: 85 });
+    });
+});
+
+describe('SHAPE_POINTS — formes à polygone du tableau blanc', () => {
+    const box = { x: 100, y: 200, w: 80, h: 40 };
+
+    // Un point "x,y" -> [x, y] nombres, pour vérifier des coordonnées sans
+    // dépendre du formatage exact de la chaîne.
+    const parse = (pointsStr) => pointsStr.trim().split(/\s+/).map(p => p.split(',').map(Number));
+
+    test('diamond : quatre sommets aux milieux des côtés', () => {
+        const pts = parse(SHAPE_POINTS.diamond(box));
+        assert.equal(pts.length, 4);
+        assert.deepEqual(pts[0], [140, 200]);   // haut
+        assert.deepEqual(pts[1], [180, 220]);   // droite
+        assert.deepEqual(pts[2], [140, 240]);   // bas
+        assert.deepEqual(pts[3], [100, 220]);   // gauche
+    });
+
+    test('triangle : apex centré en haut, base sur les deux coins bas', () => {
+        const pts = parse(SHAPE_POINTS.triangle(box));
+        assert.equal(pts.length, 3);
+        assert.deepEqual(pts[0], [140, 200]);
+        assert.deepEqual(pts[1], [180, 240]);
+        assert.deepEqual(pts[2], [100, 240]);
+    });
+
+    test('parallelogram : quatre sommets, décalage symétrique haut/bas', () => {
+        const pts = parse(SHAPE_POINTS.parallelogram(box));
+        assert.equal(pts.length, 4);
+        const o = box.w * 0.25;
+        assert.deepEqual(pts[0], [box.x + o, box.y]);
+        assert.deepEqual(pts[2], [box.x + box.w - o, box.y + box.h]);
+    });
+
+    test('hexagon : six sommets, largeur pleine au milieu de la hauteur', () => {
+        const pts = parse(SHAPE_POINTS.hexagon(box));
+        assert.equal(pts.length, 6);
+        assert.deepEqual(pts[2], [box.x + box.w, box.y + box.h / 2]);
+        assert.deepEqual(pts[5], [box.x, box.y + box.h / 2]);
+    });
+
+    test('star : dix sommets, alterne rayon externe (pair) et interne (impair)', () => {
+        const pts = parse(SHAPE_POINTS.star(box));
+        assert.equal(pts.length, 10);
+        // Premier sommet (i=0, angle -90deg) : pointe du haut, centrée en x.
+        const cx = box.x + box.w / 2;
+        assert.ok(Math.abs(pts[0][0] - cx) < 0.001);
+        assert.ok(pts[0][1] < box.y + box.h / 2);   // au-dessus du centre
+    });
+
+    test('arrow : sept sommets, la pointe touche le bord droit au milieu', () => {
+        const pts = parse(SHAPE_POINTS.arrow(box));
+        assert.equal(pts.length, 7);
+        assert.deepEqual(pts[3], [box.x + box.w, box.y + box.h / 2]);
+    });
+
+    test('toutes les formes suivent la boîte englobante (translation)', () => {
+        const shifted = { x: box.x + 1000, y: box.y - 500, w: box.w, h: box.h };
+        for (const name of Object.keys(SHAPE_POINTS)) {
+            const base = parse(SHAPE_POINTS[name](box));
+            const moved = parse(SHAPE_POINTS[name](shifted));
+            assert.deepEqual(moved[0], [base[0][0] + 1000, base[0][1] - 500], name);
+        }
     });
 });
 

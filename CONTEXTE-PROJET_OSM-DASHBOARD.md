@@ -393,6 +393,53 @@ Le client envoie la config COMPLÈTE à chaque sauvegarde (debounce) ; le serveu
     assigné, étiquette, checklist, commentaire, fermeture, rechargement — tout persiste).
     Le tableau blanc (nouvelles formes, typographie du texte, style des connecteurs), demandé
     dans la même conversation, est un chantier séparé, pas engagé ici.
+19. **Tableau blanc : formes, typographie, connecteurs** (suite du point 18, demande
+    explicite du propriétaire). Trois volets :
+    - **Texte dans les formes** : le losange n'était jamais centré verticalement
+      (`.wb-shape-text-wrap` sans `align-items` explicite, donc étirement par défaut —
+      correct pour un rectangle, visiblement décalé pour un losange dont la zone utile
+      est bien plus petite que sa boîte englobante). Ajout de `textAlign`/`textValign`
+      par forme (défaut `left`/`top` pour note et texte, `center`/`middle` pour les
+      formes géométriques — aucune migration nécessaire, même principe que
+      `shape.fill || repli` déjà en place), plus `fontSize`/`fontColor`/`fontBold`/
+      `fontFamily` (police : choix fermé parmi 4 valeurs, aucune police externe
+      chargée). Compromis assumé : `align-items` autre que `flex-start` réduit la
+      zone cliquable de la `<textarea>` à sa hauteur intrinsèque — corrigé par un
+      écouteur sur `.wb-shape-text-wrap` qui redonne le focus à la zone de texte
+      quand le clic tombe à côté. Delibérément resté sur `<textarea>` plutôt que
+      `contenteditable` : la suite documente déjà `document.execCommand`/l'édition
+      riche comme un chantier à part sur OSM-BDC, non résolu — l'ouvrir ici pour un
+      gain marginal aurait été hors périmètre.
+    - **Sélecteur de formes** : `rect`/`ellipse`/`diamond` rejoignent `triangle`,
+      `arrow`, `parallelogram`, `star`, `hexagon` derrière un bouton « Formes »
+      (popover), au lieu de huit boutons directs. Géométrie des cinq nouvelles formes
+      dans `osm-core.js` (`SHAPE_POINTS`, une fonction par forme sur la boîte
+      englobante seule — `diamondPoints`, qui vivait jusqu'ici dans `app.js`, y est
+      généralisé sans changement de comportement). `shapeEdgePoint`/`connectorPoints`
+      (ancrage des connecteurs) n'ont rien demandé de plus : l'approximation par
+      boîte englobante, déjà assumée pour le losange, couvre les cinq nouvelles
+      formes sans modification.
+    - **Connecteurs stylables et sélectionnables** : jusqu'ici `{id, from, to}`,
+      couleur/épaisseur fixes en CSS, **aucune sélection possible** (le
+      `pointerdown` ne testait que formes et poignées). Ajout de `color`/`width`/
+      `dash`/`arrowStyle`. Sélection via un second trait invisible plus large
+      superposé au trait visible (`stroke:transparent;stroke-width:14px`, technique
+      SVG standard) ; panneau de style dédié quand un connecteur est sélectionné,
+      mutuellement exclusif avec la sélection d'une forme. Un `<marker>` de flèche
+      généré par connecteur (couleur assortie) remplace le marqueur unique partagé
+      à couleur fixe.
+    - Tests : `test/core.test.js` (`SHAPE_POINTS`, une forme par cas plus un test de
+      translation générique) ; `test/e2e-headless.test.js` étendu (création d'une
+      forme via le popover, centrage vertical par défaut du losange vérifié par
+      `getComputedStyle`, sélection et style d'un connecteur vérifiés en conditions
+      réelles avec deux vrais navigateurs — pas seulement structurel). Deux tests
+      existants corrigés pour le nouveau sélecteur (`rect`/`ellipse` ne sont plus
+      des boutons directs) et pour le doublement du sélecteur `[data-connector]`
+      (trait visible + trait de sélection). `npm test` : 308/308 (contre 298).
+      Vérifié aussi manuellement en navigateur : les six formes rendent correctement,
+      le losange centre du texte réel (« Décision ») horizontalement et
+      verticalement, la palette de styles (alignement/police/taille/couleur/gras)
+      s'affiche avec les bons défauts par type de forme.
 
 Décision transverse (COMMUN SUITE) : l'intégration inter-outils (widgets alertes/compteurs
 tirés d'OSM-ITAM, OSM-INCIDENT, etc.) est volontairement REPORTÉE à la fin, quand tous les
@@ -437,14 +484,8 @@ outils exposeront une API de lecture à jeton.
 7. Tableau blanc : calques, groupes, export SVG/PNG, pages multiples — hors périmètre
    assumé du MVP diagramme (point 17). `wall`/`osmboard` (v5.6) retirés depuis (point 17),
    redondants avec la grille de widgets classique.
-7 bis. **Tableau blanc, demandé dans la même conversation que le point 18 (fiche de
-   carte Kanban), pas engagé** : convergence du texte dans les formes (centrage, choix de
-   la position horizontale/verticale, police/taille/couleur/gras — le losange en
-   particulier n'a aujourd'hui aucun centrage vertical) ; sélecteur de formes avec une
-   bibliothèque élargie (triangle, flèche bloc, parallélogramme, étoile, hexagone) ;
-   connecteurs sélectionnables et stylables (couleur/épaisseur/pointillé/style de flèche —
-   aujourd'hui aucune option, pas même sélectionnables). Chantier séparé, décidé avec le
-   propriétaire.
+7 bis. ~~Tableau blanc : centrage/position du texte, sélecteur de formes élargi,
+   connecteurs stylables~~ — **fait, point 19**.
 14. **v5.7 (mise en conformité socle)** : S3 CSRF (`lib/csrf.js` + enveloppe fetch),
     format de hachage `<sel hex>:<hash hex>` avec migration transparente de l'ancien
     `scrypt$…`, variables `ADMIN_*`, cookie `osm.dashboard.sid`, `sameSite=lax` / 8 h,

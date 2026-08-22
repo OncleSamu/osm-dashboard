@@ -1583,7 +1583,19 @@ body.page-fullscreen #canvas-container {
 .wb-style label { display: flex; align-items: center; gap: 5px; font-size: .78rem; color: var(--text-muted); }
 .wb-style input[type=color] { width: 30px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; padding: 0; }
 .wb-style input[type=number] { width: 52px; padding: 5px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-color); color: var(--text-main); font: inherit; }
+.wb-style select { padding: 5px 6px; border-radius: 6px; font-size: .78rem; }
+.wb-style-sep { flex-basis: 100%; height: 0; }
 .wb-style-hint { margin: 0 0 0 auto; font-size: .8rem; }
+
+/* ---- Sélecteur de formes (popover du bouton « Formes ») ---- */
+.wb-shapes-picker { position: relative; }
+.wb-shapes-popover {
+    position: absolute; top: 100%; left: 0; margin-top: 4px; z-index: 20;
+    display: flex; flex-direction: column; gap: 4px; padding: 8px; min-width: 170px;
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.4);
+}
+.wb-shapes-popover button { text-align: left; }
 
 .wb-canvas-wrap {
     flex: 1; position: relative; overflow: hidden;
@@ -1591,8 +1603,11 @@ body.page-fullscreen #canvas-container {
     background-size: 24px 24px;
 }
 .wb-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
-.wb-canvas defs marker path { fill: var(--text-muted); }
-.wb-connector { stroke: var(--text-muted); stroke-width: 2px; }
+.wb-connector { stroke: var(--text-muted); stroke-width: 2px; cursor: pointer; }
+.wb-connector.selected { filter: drop-shadow(0 0 0 2px var(--primary-color)); }
+/* Trait invisible plus large superposé au trait visible, pour une zone
+   cliquable confortable (voir connectorMarkup dans app.js). */
+.wb-connector-hit { stroke: transparent; stroke-width: 14px; cursor: pointer; }
 .wb-preview { fill: none; stroke: var(--primary-color); stroke-width: 2px; stroke-dasharray: 5 4; pointer-events: none; }
 
 .wb-shape-g rect, .wb-shape-g ellipse, .wb-shape-g polygon { cursor: grab; }

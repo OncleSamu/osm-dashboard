@@ -440,6 +440,58 @@ function clampShapePos(x, y, w, h, W, H) {
 }
 
 /**
+ * Points SVG (attribut `points` d'un <polygon>) des formes non natives, une
+ * fonction par type, calculée à partir de la seule boîte englobante
+ * {x,y,w,h} — rect/ellipse restent des éléments SVG natifs, hors de cette
+ * table. Chantier tableau blanc, formes supplémentaires (triangle, flèche
+ * bloc, parallélogramme, étoile, hexagone) : mêmes hypothèses MVP que le
+ * losange déjà en place (ancrage des connecteurs par boîte englobante, pas
+ * de parité draw.io).
+ */
+const SHAPE_POINTS = {
+    diamond(shape) {
+        const { x, y, w, h } = shape;
+        return `${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`;
+    },
+    triangle(shape) {
+        const { x, y, w, h } = shape;
+        return `${x + w / 2},${y} ${x + w},${y + h} ${x},${y + h}`;
+    },
+    parallelogram(shape) {
+        const { x, y, w, h } = shape;
+        const o = w * 0.25;   // décalage du parallélisme
+        return `${x + o},${y} ${x + w},${y} ${x + w - o},${y + h} ${x},${y + h}`;
+    },
+    hexagon(shape) {
+        const { x, y, w, h } = shape;
+        const o = w * 0.25;
+        return `${x + o},${y} ${x + w - o},${y} ${x + w},${y + h / 2} `
+             + `${x + w - o},${y + h} ${x + o},${y + h} ${x},${y + h / 2}`;
+    },
+    star(shape) {
+        const cx = shape.x + shape.w / 2, cy = shape.y + shape.h / 2;
+        const rx = shape.w / 2 || 1, ry = shape.h / 2 || 1;
+        const pts = [];
+        for (let i = 0; i < 10; i++) {
+            const angle = -Math.PI / 2 + i * Math.PI / 5;
+            const r = i % 2 === 0 ? 1 : 0.42;   // alterne rayon externe/interne
+            pts.push(`${cx + Math.cos(angle) * rx * r},${cy + Math.sin(angle) * ry * r}`);
+        }
+        return pts.join(' ');
+    },
+    arrow(shape) {
+        // Flèche bloc pointant vers la droite : hampe (60% de la largeur) + tête triangulaire.
+        const { x, y, w, h } = shape;
+        const headW = w * 0.4, shaftH = h * 0.4;
+        const shaftTop = y + (h - shaftH) / 2, shaftBottom = shaftTop + shaftH;
+        return [
+            [x, shaftTop], [x + w - headW, shaftTop], [x + w - headW, y],
+            [x + w, y + h / 2], [x + w - headW, y + h], [x + w - headW, shaftBottom], [x, shaftBottom]
+        ].map(p => p.join(',')).join(' ');
+    }
+};
+
+/**
  * Point d'ancrage d'un connecteur sur le bord d'une forme, dans la direction
  * d'un point cible (tx, ty). Ellipse : intersection paramétrique exacte.
  * Rectangle/losange/note/texte : intersection avec le rectangle englobant
@@ -502,6 +554,6 @@ if (typeof module !== 'undefined' && module.exports) {
         getKanban, findKanbanCard, moveKanbanCard, ensureCardDetails, checklistProgress,
         daysInMonth, monthMatrix, shiftMonth, sortByTime,
         getShapes, getConnectors, clampShapePos, shapeEdgePoint, connectorPoints,
-        resizeShape, pathBBox
+        resizeShape, pathBBox, SHAPE_POINTS
     };
 }

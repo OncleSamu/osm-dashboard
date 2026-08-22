@@ -1705,17 +1705,40 @@ function renderCalendarPage(page, container) {
  * existantes reste modifiable (textarea activée), pas de barre d'outils ni
  * de poignées.
  * ================================================================== */
-const WB_TOOLS = ['select', 'rect', 'ellipse', 'diamond', 'text', 'note', 'pen', 'connector'];
+// Formes géométriques regroupées derrière le bouton « Formes » (popover) ;
+// select/text/note/pen/connector restent des boutons directs de la barre.
+const WB_SHAPE_TYPES = ['rect', 'ellipse', 'diamond', 'triangle', 'arrow', 'parallelogram', 'star', 'hexagon'];
+const WB_TOOLS = ['select', ...WB_SHAPE_TYPES, 'text', 'note', 'pen', 'connector'];
 const WB_TOOL_LABELS = {
     select: 'Sélection', rect: 'Rectangle', ellipse: 'Ellipse', diamond: 'Losange',
+    triangle: 'Triangle', arrow: 'Flèche bloc', parallelogram: 'Parallélogramme',
+    star: 'Étoile', hexagon: 'Hexagone',
     text: 'Texte', note: 'Note', pen: 'Stylo', connector: 'Connecteur'
 };
 const WB_CREATE_DEFAULTS = {
     rect: { w: 160, h: 100 }, ellipse: { w: 160, h: 100 }, diamond: { w: 160, h: 100 },
+    triangle: { w: 160, h: 100 }, arrow: { w: 160, h: 100 }, parallelogram: { w: 160, h: 100 },
+    star: { w: 160, h: 100 }, hexagon: { w: 160, h: 100 },
     text: { w: 160, h: 40 }, note: { w: 200, h: 120 }
 };
+// Alignement du texte dans une forme : par défaut à gauche/en haut pour
+// note et texte (comportement historique inchangé), centré pour les formes
+// géométriques (règle notamment le losange, jamais centré verticalement
+// jusqu'ici). Personnalisable par forme via shape.textAlign/textValign.
+const WB_TEXT_ALIGN_DEFAULT = { note: 'left', text: 'left' };
+const WB_TEXT_VALIGN_DEFAULT = { note: 'top', text: 'top' };
+const textAlignOf = (shape) => shape.textAlign || WB_TEXT_ALIGN_DEFAULT[shape.type] || 'center';
+const textValignOf = (shape) => shape.textValign || WB_TEXT_VALIGN_DEFAULT[shape.type] || 'middle';
+// Choix fermé de polices (pas de saisie libre : aucune police externe à charger).
+const WB_FONT_STACKS = { sans: 'Arial, Helvetica, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: '"Courier New", monospace' };
+const WB_FONT_LABELS = { '': 'Défaut', sans: 'Sans-serif', serif: 'Serif', mono: 'Monospace' };
+
 const wbTool = new Map();      // pageId -> outil actif (défaut 'select', édition seulement)
 const wbSelected = new Map();  // pageId -> id de la forme sélectionnée, ou null
+const wbSelectedConn = new Map();   // pageId -> id du connecteur sélectionné, ou null
+                                     // (mutuellement exclusif avec wbSelected)
+let wbShapePickerOpen = false;      // popover du bouton « Formes » — pas besoin
+                                     // d'être persisté par page, remis à zéro à chaque rendu
 
 function renderWhiteboard(page, container) {
     const shapes = getShapes(page);
@@ -1724,6 +1747,8 @@ function renderWhiteboard(page, container) {
     const tool = ed ? (wbTool.get(page.id) || 'select') : 'select';
     const selectedId = ed ? wbSelected.get(page.id) : null;
     const selected = selectedId ? shapes.find(s => s.id === selectedId) : null;
+    const selectedConnId = ed && !selected ? wbSelectedConn.get(page.id) : null;
+    const selectedConn = selectedConnId ? connectors.find(c => c.id === selectedConnId) : null;
 
     const wrap = document.createElement('div');
     wrap.className = 'whiteboard-page';
@@ -1733,22 +1758,65 @@ function renderWhiteboard(page, container) {
         toolbar = document.createElement('div');
         toolbar.className = 'wb-toolbar';
         toolbar.innerHTML = `
-            <div class="wb-tools">${WB_TOOLS.map(t =>
-                `<button type="button" class="${tool === t ? 'on' : ''}" data-action="wb-tool" data-tool="${t}">${WB_TOOL_LABELS[t]}</button>`
-            ).join('')}</div>
+            <div class="wb-tools">
+                <button type="button" class="${tool === 'select' ? 'on' : ''}" data-action="wb-tool" data-tool="select">${WB_TOOL_LABELS.select}</button>
+                <div class="wb-shapes-picker">
+                    <button type="button" class="${WB_SHAPE_TYPES.includes(tool) ? 'on' : ''}" data-action="wb-shapes-toggle">Formes</button>
+                    ${wbShapePickerOpen ? `<div class="wb-shapes-popover">${WB_SHAPE_TYPES.map(t =>
+                        `<button type="button" class="${tool === t ? 'on' : ''}" data-action="wb-tool" data-tool="${t}">${WB_TOOL_LABELS[t]}</button>`
+                    ).join('')}</div>` : ''}
+                </div>
+                ${['text', 'note', 'pen', 'connector'].map(t =>
+                    `<button type="button" class="${tool === t ? 'on' : ''}" data-action="wb-tool" data-tool="${t}">${WB_TOOL_LABELS[t]}</button>`
+                ).join('')}
+            </div>
             ${selected ? `<div class="wb-style">
                 <label>Fond <input type="color" data-action="wb-style-fill" value="${esc(selected.fill || '#3b82f6')}"></label>
                 <label>Trait <input type="color" data-action="wb-style-stroke" value="${esc(selected.stroke || '#94a3b8')}"></label>
                 <label>Épaisseur <input type="number" min="0" max="12" data-action="wb-style-width" value="${selected.strokeWidth ?? 2}"></label>
+                ${selected.type !== 'path' ? `<span class="wb-style-sep"></span>
+                <label>Alignement <select data-action="wb-style-halign">
+                    ${['left', 'center', 'right'].map(v => `<option value="${v}" ${textAlignOf(selected) === v ? 'selected' : ''}>${v === 'left' ? 'Gauche' : v === 'center' ? 'Centre' : 'Droite'}</option>`).join('')}
+                </select></label>
+                <label>Vertical <select data-action="wb-style-valign">
+                    ${['top', 'middle', 'bottom'].map(v => `<option value="${v}" ${textValignOf(selected) === v ? 'selected' : ''}>${v === 'top' ? 'Haut' : v === 'middle' ? 'Milieu' : 'Bas'}</option>`).join('')}
+                </select></label>
+                <label>Police <select data-action="wb-style-font">
+                    ${Object.keys(WB_FONT_LABELS).map(v => `<option value="${v}" ${(selected.fontFamily || '') === v ? 'selected' : ''}>${WB_FONT_LABELS[v]}</option>`).join('')}
+                </select></label>
+                <label>Taille <input type="number" min="8" max="72" data-action="wb-style-fontsize" value="${selected.fontSize || 14}"></label>
+                <label>Couleur texte <input type="color" data-action="wb-style-fontcolor" value="${esc(selected.fontColor || '#f8fafc')}"></label>
+                <label><input type="checkbox" data-action="wb-style-bold" ${selected.fontBold ? 'checked' : ''}> Gras</label>` : ''}
                 <button type="button" class="btn danger small" data-action="wb-delete-selected">Supprimer</button>
-            </div>` : '<p class="muted wb-style-hint">Sélectionne une forme pour la styler.</p>'}`;
+            </div>` : selectedConn ? `<div class="wb-style">
+                <label>Couleur <input type="color" data-action="wb-conn-color" value="${esc(selectedConn.color || '#94a3b8')}"></label>
+                <label>Épaisseur <input type="number" min="1" max="12" data-action="wb-conn-width" value="${selectedConn.width || 2}"></label>
+                <label><input type="checkbox" data-action="wb-conn-dash" ${selectedConn.dash ? 'checked' : ''}> Pointillé</label>
+                <label>Flèche <select data-action="wb-conn-arrow">
+                    ${[['end', 'Fin'], ['both', 'Les deux'], ['none', 'Aucune']].map(([v, l]) => `<option value="${v}" ${(selectedConn.arrowStyle || 'end') === v ? 'selected' : ''}>${l}</option>`).join('')}
+                </select></label>
+                <button type="button" class="btn danger small" data-action="wb-delete-conn">Supprimer</button>
+            </div>` : '<p class="muted wb-style-hint">Sélectionne une forme ou un connecteur pour le styler.</p>'}`;
         toolbar.addEventListener('change', (e) => {
-            if (!selected) return;
             const a = e.target.dataset.action;
-            if (a === 'wb-style-fill') selected.fill = e.target.value;
-            else if (a === 'wb-style-stroke') selected.stroke = e.target.value;
-            else if (a === 'wb-style-width') selected.strokeWidth = Math.max(0, parseInt(e.target.value, 10) || 0);
-            else return;
+            if (selected) {
+                if (a === 'wb-style-fill') selected.fill = e.target.value;
+                else if (a === 'wb-style-stroke') selected.stroke = e.target.value;
+                else if (a === 'wb-style-width') selected.strokeWidth = Math.max(0, parseInt(e.target.value, 10) || 0);
+                else if (a === 'wb-style-halign') selected.textAlign = e.target.value;
+                else if (a === 'wb-style-valign') selected.textValign = e.target.value;
+                else if (a === 'wb-style-font') selected.fontFamily = e.target.value;
+                else if (a === 'wb-style-fontsize') selected.fontSize = Math.max(8, parseInt(e.target.value, 10) || 14);
+                else if (a === 'wb-style-fontcolor') selected.fontColor = e.target.value;
+                else if (a === 'wb-style-bold') selected.fontBold = e.target.checked;
+                else return;
+            } else if (selectedConn) {
+                if (a === 'wb-conn-color') selectedConn.color = e.target.value;
+                else if (a === 'wb-conn-width') selectedConn.width = Math.max(1, parseInt(e.target.value, 10) || 2);
+                else if (a === 'wb-conn-dash') selectedConn.dash = e.target.checked;
+                else if (a === 'wb-conn-arrow') selectedConn.arrowStyle = e.target.value;
+                else return;
+            } else return;
             save(); renderBlocks();
         });
         wrap.appendChild(toolbar);
@@ -1757,14 +1825,18 @@ function renderWhiteboard(page, container) {
     const svgWrap = document.createElement('div');
     svgWrap.className = 'wb-canvas-wrap';
     svgWrap.innerHTML = `<svg class="wb-canvas">
-        <defs>
-            <marker id="wb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z"></path>
-            </marker>
-        </defs>
-        <g class="wb-connectors">${connectorMarkup(connectors, shapes)}</g>
+        <defs>${connectorMarkerDefs(connectors)}</defs>
+        <g class="wb-connectors">${connectorMarkup(connectors, shapes, selectedConnId)}</g>
         <g class="wb-shapes">${shapes.map(s => shapeGroupHTML(s, s.id === selectedId, ed)).join('')}</g>
     </svg>`;
+    // Le texte d'une forme peut être plus petit que sa boîte englobante
+    // (alignement vertical milieu/bas) : cliquer à côté doit quand même y
+    // mettre le focus. Actif dans les deux modes (hors édition, la textarea
+    // est éditable ; en édition elle est désactivée, focus() y est un no-op).
+    svgWrap.addEventListener('click', (e) => {
+        const w = e.target.closest('.wb-shape-text-wrap');
+        if (w && e.target.tagName !== 'TEXTAREA') w.querySelector('textarea')?.focus();
+    });
     wrap.appendChild(svgWrap);
 
     container.appendChild(wrap);
@@ -1785,15 +1857,24 @@ function shapeMarkup(shape) {
     if (shape.type === 'ellipse') {
         return `<ellipse cx="${shape.x + shape.w / 2}" cy="${shape.y + shape.h / 2}" rx="${shape.w / 2}" ry="${shape.h / 2}" style="${style}"/>`;
     }
-    if (shape.type === 'diamond') return `<polygon points="${diamondPoints(shape)}" style="${style}"/>`;
+    if (SHAPE_POINTS[shape.type]) return `<polygon points="${SHAPE_POINTS[shape.type](shape)}" style="${style}"/>`;
     return `<rect x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}" rx="${shape.type === 'note' ? 6 : 4}" style="${style}"/>`;
 }
 
 function shapeTextHTML(shape, ed) {
     if (shape.type === 'path') return '';
+    const valign = textValignOf(shape);
+    const alignItems = valign === 'top' ? 'flex-start' : valign === 'bottom' ? 'flex-end' : 'center';
+    const textStyle = [
+        `text-align:${textAlignOf(shape)}`,
+        shape.fontSize ? `font-size:${shape.fontSize}px` : '',
+        shape.fontColor ? `color:${shape.fontColor}` : '',
+        shape.fontBold ? 'font-weight:bold' : '',
+        WB_FONT_STACKS[shape.fontFamily] ? `font-family:${WB_FONT_STACKS[shape.fontFamily]}` : ''
+    ].filter(Boolean).join(';');
     return `<foreignObject x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}">
-        <div xmlns="http://www.w3.org/1999/xhtml" class="wb-shape-text-wrap wb-shape-text-${esc(shape.type)}">
-            <textarea class="wb-shape-text" data-action="wb-edit-text" data-shape="${esc(shape.id)}"
+        <div xmlns="http://www.w3.org/1999/xhtml" class="wb-shape-text-wrap wb-shape-text-${esc(shape.type)}" style="align-items:${alignItems}">
+            <textarea class="wb-shape-text" data-action="wb-edit-text" data-shape="${esc(shape.id)}" style="${esc(textStyle)}"
                 placeholder="${shape.type === 'note' ? 'Note...' : 'Texte...'}" ${ed ? 'disabled' : ''}>${esc(shape.text || '')}</textarea>
         </div>
     </foreignObject>`;
@@ -1814,18 +1895,36 @@ function shapeGroupHTML(shape, selected, ed) {
     </g>`;
 }
 
-function connectorMarkup(connectors, shapes) {
+const connectorMarkerId = (c) => 'wb-arrow-' + c.id;
+
+/** Un marqueur de flèche par connecteur (pas un seul partagé) : sa couleur suit
+ * celle du connecteur, ce qu'un marqueur unique à couleur fixe ne permet pas. */
+function connectorMarkerDefs(connectors) {
+    return connectors.map(c => `<marker id="${connectorMarkerId(c)}" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill:${esc(c.color || 'var(--text-muted)')}"/>
+        </marker>`).join('');
+}
+
+/** Trait visible stylé + second trait invisible plus large superposé, pour
+ * une zone cliquable confortable (technique SVG standard pour sélectionner
+ * un trait fin) — c'est ce second trait que la sélection détecte. */
+function connectorMarkup(connectors, shapes, selectedConnId) {
     return connectors.map(c => {
         const from = shapes.find(s => s.id === c.from), to = shapes.find(s => s.id === c.to);
         if (!from || !to) return '';
         const p = connectorPoints(from, to);
-        return `<line data-connector="${esc(c.id)}" x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" class="wb-connector" marker-end="url(#wb-arrow)"/>`;
+        const width = c.width || 2;
+        const style = `stroke:${esc(c.color || 'var(--text-muted)')};stroke-width:${width}px;`
+            + (c.dash ? `stroke-dasharray:${width * 2.5},${width * 2}` : '');
+        const arrowStyle = c.arrowStyle || 'end';
+        const markerId = connectorMarkerId(c);
+        const markerEnd = arrowStyle !== 'none' ? ` marker-end="url(#${markerId})"` : '';
+        const markerStart = arrowStyle === 'both' ? ` marker-start="url(#${markerId})"` : '';
+        const attrs = `x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}"`;
+        return `<line data-connector="${esc(c.id)}" ${attrs} class="wb-connector${c.id === selectedConnId ? ' selected' : ''}" style="${style}"${markerEnd}${markerStart}/>`
+             + `<line data-connector="${esc(c.id)}" ${attrs} class="wb-connector-hit"/>`;
     }).join('');
-}
-
-function diamondPoints(shape) {
-    const { x, y, w, h } = shape;
-    return `${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`;
 }
 
 function pathD(points) {
@@ -1859,8 +1958,8 @@ function applyShapeGeometry(svg, page, shape) {
             el.setAttribute('rx', shape.w / 2);
             el.setAttribute('ry', shape.h / 2);
         }
-    } else if (shape.type === 'diamond') {
-        g.querySelector('polygon')?.setAttribute('points', diamondPoints(shape));
+    } else if (SHAPE_POINTS[shape.type]) {
+        g.querySelector('polygon')?.setAttribute('points', SHAPE_POINTS[shape.type](shape));
     } else if (shape.type === 'path') {
         g.querySelector('path')?.setAttribute('d', pathD(shape.points));
     } else {
@@ -1953,6 +2052,7 @@ function wireWhiteboard(svg, page) {
         // Il n'y a rien d'autre à protéger ici : aucun autre élément du canevas
         // SVG ne porte data-action (les poignées utilisent data-wb-handle).
         const onControl = e.target.tagName === 'TEXTAREA' && !e.target.disabled;
+        const connEl = e.target.closest('[data-connector]');
 
         if (tool === 'connector') {
             if (shapeEl) {
@@ -1962,7 +2062,7 @@ function wireWhiteboard(svg, page) {
             return;
         }
 
-        if (['rect', 'ellipse', 'diamond', 'text', 'note'].includes(tool)) {
+        if ([...WB_SHAPE_TYPES, 'text', 'note'].includes(tool)) {
             interaction = { type: 'create', shapeType: tool, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
             svg.setPointerCapture(e.pointerId);
             return;
@@ -1974,8 +2074,17 @@ function wireWhiteboard(svg, page) {
             return;
         }
 
-        // Outil sélection.
+        // Outil sélection : forme, connecteur (via son trait invisible plus
+        // large, voir connectorMarkup), ou rien — sélections mutuellement
+        // exclusives.
+        if (connEl && !onControl) {
+            wbSelected.set(page.id, null);
+            wbSelectedConn.set(page.id, connEl.dataset.connector);
+            renderBlocks();
+            return;
+        }
         if (shapeEl && !onControl) {
+            wbSelectedConn.set(page.id, null);
             const id = shapeEl.dataset.shape;
             if (wbSelected.get(page.id) !== id) { wbSelected.set(page.id, id); renderBlocks(); return; }
             const shape = getShapes(page).find(s => s.id === id);
@@ -1985,8 +2094,12 @@ function wireWhiteboard(svg, page) {
                 origPoints: shape.type === 'path' ? shape.points.map(p => ({ ...p })) : null
             };
             svg.setPointerCapture(e.pointerId);
-        } else if (!shapeEl && !onControl) {
-            if (wbSelected.get(page.id)) { wbSelected.set(page.id, null); renderBlocks(); }
+        } else if (!shapeEl && !connEl && !onControl) {
+            if (wbSelected.get(page.id) || wbSelectedConn.get(page.id)) {
+                wbSelected.set(page.id, null);
+                wbSelectedConn.set(page.id, null);
+                renderBlocks();
+            }
         }
     });
 
@@ -2135,6 +2248,11 @@ function handleWhiteboardAction(trigger) {
         case 'wb-tool':
             wbTool.set(page.id, trigger.dataset.tool);
             if (trigger.dataset.tool !== 'select') wbSelected.set(page.id, null);
+            wbShapePickerOpen = false;
+            renderBlocks();
+            return;
+        case 'wb-shapes-toggle':
+            wbShapePickerOpen = !wbShapePickerOpen;
             renderBlocks();
             return;
         case 'wb-delete-selected': {
@@ -2146,6 +2264,14 @@ function handleWhiteboardAction(trigger) {
             shapes.splice(i, 1);
             page.connectors = getConnectors(page).filter(c => c.from !== id && c.to !== id);
             wbSelected.set(page.id, null);
+            save(); renderBlocks();
+            return;
+        }
+        case 'wb-delete-conn': {
+            const id = wbSelectedConn.get(page.id);
+            if (!id) return;
+            page.connectors = getConnectors(page).filter(c => c.id !== id);
+            wbSelectedConn.set(page.id, null);
             save(); renderBlocks();
             return;
         }
