@@ -1176,15 +1176,22 @@ function renderBlocks() {
 /* ==================================================================
  * PAGE KANBAN (plein écran)
  * ================================================================== */
-/* Palette douce partagée par les couleurs de carte Kanban et de note du
- * tableau blanc (adaptée au thème sombre). '' = pas de couleur. */
-const SOFT_PALETTE = ['', '#3b1f5e', '#1e3a5f', '#14432f', '#5c3a12', '#5c1f2e'];
-
 const KANBAN_DENSITIES = ['compact', 'normal', 'large'];
 const KANBAN_DENSITY_LABELS = { compact: 'Compact', normal: 'Normal', large: 'Grand' };
 const KANBAN_COL_WIDTH_DEFAULT = 288;
 const KANBAN_COL_WIDTH_MIN = 200;
 const KANBAN_COL_WIDTH_MAX = 480;
+
+/* Fiche détaillée d'une carte (priorité, échéance, assigné, description,
+ * étiquettes, checklist, commentaires) — voir ensureCardDetails/checklistProgress
+ * dans osm-core.js pour la partie données. Clés sans accent ni majuscule
+ * (convention suite §2.2), libellés accentués ici. */
+const PRIORITY_ORDER = ['basse', 'normale', 'haute', 'urgente'];
+const PRIORITY_LABELS = { basse: 'Basse', normale: 'Normale', haute: 'Haute', urgente: 'Urgente' };
+const PRIORITY_COLORS = { basse: 'var(--text-muted)', normale: 'var(--primary-color)', haute: '#f97316', urgente: 'var(--danger)' };
+
+let cardModalCardId = null;   // carte affichée dans #card-modal, ou null si fermée
+let dashboardUsersCache = null;   // [{id, username}] — chargé une fois, pour le menu assigné
 
 function renderKanban(page, container) {
     const cols = getKanban(page);
@@ -1224,15 +1231,27 @@ function renderKanban(page, container) {
 }
 
 function kanbanCardHTML(card, ed) {
-    // En édition, la pastille est toujours cliquable (même sans couleur, pour
-    // pouvoir en choisir une) ; en lecture, un simple repère visuel discret.
-    const label = card.label || ed
-        ? `<button type="button" class="kanban-card-label ${card.label ? '' : 'empty'}" ${ed ? 'data-action="kb-color"' : 'tabindex="-1"'}
-                   data-card="${esc(card.id)}" style="${card.label ? `background:${esc(card.label)}` : ''}" title="Couleur"></button>`
+    // card.labels/checklist/comments/... déjà garantis par getKanban() en amont.
+    const labels = card.labels.length
+        ? `<div class="kanban-card-labels">${card.labels.map(l =>
+            `<span class="kanban-card-label-chip" style="background:${esc(l.color)}">${esc(l.name || '   ')}</span>`
+          ).join('')}</div>`
         : '';
-    return `<div class="kanban-card" draggable="true" data-card="${esc(card.id)}">
-                ${label}
+
+    const dueClass = deadlineClass(card.dueDate);
+    const meta = [];
+    if (card.dueDate) meta.push(`<span class="cm-due">${dueClass === 'past' ? 'En retard : ' : ''}${esc(fmtDate(card.dueDate))}</span>`);
+    if (card.priority) meta.push(`<span><span class="cm-priority-dot" style="background:${PRIORITY_COLORS[card.priority]}"></span>${PRIORITY_LABELS[card.priority]}</span>`);
+    if (card.assignee) meta.push(`<span title="Assigné à ${esc(card.assignee)}">@${esc(card.assignee)}</span>`);
+    const prog = checklistProgress(card);
+    if (prog.total) meta.push(`<span>${prog.done}/${prog.total}</span>`);
+    if (card.comments.length) meta.push(`<span>${card.comments.length} commentaire${card.comments.length > 1 ? 's' : ''}</span>`);
+    const metaHTML = meta.length ? `<div class="kanban-card-meta">${meta.join('')}</div>` : '';
+
+    return `<div class="kanban-card ${dueClass === 'past' ? 'overdue' : ''}" draggable="true" data-card="${esc(card.id)}" data-action="kb-open-card">
+                ${labels}
                 <div class="kanban-card-text">${esc(card.text || '')}</div>
+                ${metaHTML}
                 <button class="kanban-card-del" data-action="kb-del-card" data-card="${esc(card.id)}" title="Supprimer">✕</button>
             </div>`;
 }
@@ -1359,10 +1378,12 @@ function handleKanbanAction(trigger) {
         case 'kb-add-card': {
             const col = cols.find(c => c.id === trigger.dataset.col);
             if (!col) return;
-            const text = prompt('Texte de la carte :');
-            if (!text) return;
-            col.cards.push({ id: 'card-' + uid(), text: text.trim(), label: '' });
+            // Carte vide créée directement, puis fiche ouverte pour la nommer —
+            // plus de prompt() natif, cohérent avec le reste de la fiche.
+            const card = ensureCardDetails({ id: 'card-' + uid(), text: '' });
+            col.cards.push(card);
             save(); renderBlocks();
+            openCardModal(card);
             return;
         }
         case 'kb-del-card': {
@@ -1372,16 +1393,135 @@ function handleKanbanAction(trigger) {
             save(); renderBlocks();
             return;
         }
-        case 'kb-color': {
+        case 'kb-open-card': {
             const found = findKanbanCard(cols, trigger.dataset.card);
             if (!found) return;
-            found.card.label = SOFT_PALETTE[(SOFT_PALETTE.indexOf(found.card.label || '') + 1) % SOFT_PALETTE.length];
-            save(); renderBlocks();
+            openCardModal(found.card);
             return;
         }
         case 'kb-density': {
             page.density = KANBAN_DENSITIES.includes(trigger.dataset.density) ? trigger.dataset.density : 'normal';
             save(); renderBlocks();
+            return;
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Fiche détaillée d'une carte Kanban (#card-modal)                    */
+/* ------------------------------------------------------------------ */
+
+/** Comptes OSM-DASHBOARD pour le menu « Assigné à » — chargés une fois. */
+async function loadDashboardUsersForAssignee() {
+    if (dashboardUsersCache) return dashboardUsersCache;
+    try {
+        const { users } = await json('/api/users');
+        dashboardUsersCache = users.filter(u => !u.disabled).map(u => u.username);
+    } catch (e) {
+        // Compte sans droit manageUsers (ou hors ligne) : au moins soi-même,
+        // pour ne pas casser le menu.
+        dashboardUsersCache = state.me?.username ? [state.me.username] : [];
+    }
+    return dashboardUsersCache;
+}
+
+/** Retrouve la carte affichée dans la modale, dans la page courante. */
+function currentModalCard() {
+    if (!cardModalCardId) return null;
+    const page = currentPage();
+    if (!page) return null;
+    const found = findKanbanCard(getKanban(page), cardModalCardId);
+    return found ? found.card : null;
+}
+
+async function openCardModal(card) {
+    cardModalCardId = card.id;
+    await renderCardModal(card);
+    $('#card-modal').classList.remove('hidden');
+}
+
+function closeCardModal() {
+    cardModalCardId = null;
+    $('#card-modal').classList.add('hidden');
+}
+
+async function renderCardModal(card) {
+    $('#cm-title').value = card.text || '';
+    $('#cm-priority').value = card.priority || '';
+    $('#cm-duedate').value = card.dueDate || '';
+    $('#cm-description').value = card.description || '';
+
+    const users = await loadDashboardUsersForAssignee();
+    const assigneeSel = $('#cm-assignee');
+    assigneeSel.innerHTML = '<option value="">Non assigné</option>'
+        + users.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
+    assigneeSel.value = card.assignee || '';
+
+    $('#cm-labels-list').innerHTML = card.labels.length
+        ? card.labels.map(l => `<span class="card-label-chip" style="background:${esc(l.color)}">${esc(l.name || '(sans nom)')}
+            <button type="button" data-action="cm-label-del" data-label="${esc(l.id)}" title="Retirer">✕</button>
+        </span>`).join('')
+        : '<p class="muted">Aucune étiquette.</p>';
+
+    const prog = checklistProgress(card);
+    $('#cm-check-progress').textContent = prog.total ? `(${prog.done}/${prog.total})` : '';
+    $('#cm-checklist-list').innerHTML = card.checklist.length
+        ? card.checklist.map(i => `<div class="card-checklist-row ${i.done ? 'done' : ''}">
+            <input type="checkbox" data-action="cm-check-toggle" data-check="${esc(i.id)}" ${i.done ? 'checked' : ''}>
+            <span class="ck-text">${esc(i.text)}</span>
+            <button type="button" data-action="cm-check-del" data-check="${esc(i.id)}" title="Supprimer">✕</button>
+        </div>`).join('')
+        : '<p class="muted">Checklist vide.</p>';
+
+    $('#cm-comments-list').innerHTML = card.comments.length
+        ? card.comments.map(c => `<div class="card-comment">
+            <div class="card-comment-head"><strong>${esc(c.author)}</strong><span>${esc(fmtDate(c.at))}</span></div>
+            <div class="card-comment-text">${esc(c.text)}</div>
+        </div>`).join('')
+        : '<p class="muted">Aucun commentaire.</p>';
+}
+
+/** Boutons de la fiche (étiquette/checklist/commentaire — ajout, suppression, coche). */
+function handleCardModalAction(trigger) {
+    const card = currentModalCard();
+    if (!card) return;
+    const { action } = trigger.dataset;
+
+    switch (action) {
+        case 'cm-label-add': {
+            const nameEl = $('#cm-label-name'), colorEl = $('#cm-label-color');
+            const name = nameEl.value.trim();
+            card.labels.push({ id: 'lbl-' + uid(), name, color: colorEl.value });
+            nameEl.value = '';
+            save(); renderCardModal(card); renderBlocks();
+            return;
+        }
+        case 'cm-label-del': {
+            card.labels = card.labels.filter(l => l.id !== trigger.dataset.label);
+            save(); renderCardModal(card); renderBlocks();
+            return;
+        }
+        case 'cm-check-add': {
+            const textEl = $('#cm-check-text');
+            const text = textEl.value.trim();
+            if (!text) return;
+            card.checklist.push({ id: 'chk-' + uid(), text, done: false });
+            textEl.value = '';
+            save(); renderCardModal(card); renderBlocks();
+            return;
+        }
+        case 'cm-check-del': {
+            card.checklist = card.checklist.filter(i => i.id !== trigger.dataset.check);
+            save(); renderCardModal(card); renderBlocks();
+            return;
+        }
+        case 'cm-comment-add': {
+            const textEl = $('#cm-comment-text');
+            const text = textEl.value.trim();
+            if (!text) return;
+            card.comments.push({ id: 'cmt-' + uid(), author: state.me?.username || '?', text, at: new Date().toISOString() });
+            textEl.value = '';
+            save(); renderCardModal(card); renderBlocks();
             return;
         }
     }
@@ -2283,25 +2423,50 @@ $('#pm-name').addEventListener('keydown', (e) => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Fiche de carte Kanban (#card-modal) — même triplet de fermeture que  */
+/* #page-modal (bouton, clic hors de la carte, Échap).                 */
+/* ------------------------------------------------------------------ */
+$('#cm-close').addEventListener('click', closeCardModal);
+$('#card-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'card-modal') closeCardModal();
+    const trigger = e.target.closest('[data-action]');
+    if (trigger) handleCardModalAction(trigger);
+});
+$('#card-modal').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeCardModal(); }
+});
+$('#cm-label-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('[data-action="cm-label-add"]').click(); }
+});
+$('#cm-check-text').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('[data-action="cm-check-add"]').click(); }
+});
+
+/* Champs simples : appliqués à la carte dès qu'on quitte le champ (ou au
+ * changement pour les <select>/checkbox), pas de bouton « Enregistrer »
+ * séparé — même principe que le panneau de style du tableau blanc. */
+$('#card-modal').addEventListener('change', (e) => {
+    const card = currentModalCard();
+    if (!card) return;
+    if (e.target.id === 'cm-priority') { card.priority = e.target.value; save(); renderBlocks(); }
+    else if (e.target.id === 'cm-duedate') { card.dueDate = e.target.value; save(); renderBlocks(); }
+    else if (e.target.id === 'cm-assignee') { card.assignee = e.target.value; save(); renderBlocks(); }
+    else if (e.target.dataset.action === 'cm-check-toggle') {
+        const item = card.checklist.find(i => i.id === e.target.dataset.check);
+        if (item) { item.done = e.target.checked; save(); renderCardModal(card); renderBlocks(); }
+    }
+});
+$('#card-modal').addEventListener('blur', (e) => {
+    const card = currentModalCard();
+    if (!card) return;
+    if (e.target.id === 'cm-title') { card.text = e.target.value.trim(); save(); renderBlocks(); }
+    else if (e.target.id === 'cm-description') { card.description = e.target.value; save(); }
+}, true);   // capture : blur ne remonte pas naturellement (bulles absentes pour cet événement)
+
+/* ------------------------------------------------------------------ */
 /* Mutations des blocs — déléguées, plus aucun onclick inline          */
 /* ------------------------------------------------------------------ */
 const canvas = $('#canvas-container');
-
-/* Double-clic sur une carte Kanban : éditer son texte. */
-canvas.addEventListener('dblclick', (e) => {
-    const cardEl = e.target.closest('.kanban-card');
-    if (!cardEl) return;
-    const page = currentPage();
-    if (!page || page.kind !== 'kanban') return;
-
-    const found = findKanbanCard(getKanban(page), cardEl.dataset.card);
-    if (!found) return;
-
-    const text = prompt('Texte de la carte :', found.card.text || '');
-    if (text === null) return;   // annulé
-    found.card.text = text.trim();
-    save(); renderBlocks();
-});
 
 canvas.addEventListener('click', (e) => {
     const trigger = e.target.closest('[data-action]');

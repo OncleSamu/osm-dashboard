@@ -278,8 +278,43 @@ function getKanban(page) {
             { id: 'col-done',  name: 'Terminé',   cards: [] }
         ];
     }
-    page.columns.forEach(c => { if (!Array.isArray(c.cards)) c.cards = []; });
+    page.columns.forEach(c => {
+        if (!Array.isArray(c.cards)) c.cards = [];
+        c.cards.forEach(ensureCardDetails);
+    });
     return page.columns;
+}
+
+/**
+ * Garantit les champs détaillés d'une carte (fiche Kanban) : description,
+ * priorité, échéance, assigné, étiquettes, checklist, commentaires. Migration
+ * à usage unique : l'ancienne pastille de couleur (card.label, un seul
+ * hexadécimal) devient une étiquette sans nom dans card.labels — même
+ * principe que la migration page.notes -> page.shapes du tableau blanc.
+ * Mutation en place ; renvoie la carte pour un usage en chaîne.
+ */
+function ensureCardDetails(card) {
+    if (typeof card.label === 'string' && !Array.isArray(card.labels)) {
+        // Identifiant local à la migration : osm-core.js est chargé avant app.js
+        // (et importé seul par les tests Node), donc pas d'accès à uid() ici.
+        const lblId = 'lbl-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        card.labels = card.label ? [{ id: lblId, name: '', color: card.label }] : [];
+        delete card.label;
+    }
+    if (typeof card.description !== 'string') card.description = '';
+    if (typeof card.priority !== 'string') card.priority = '';
+    if (typeof card.dueDate !== 'string') card.dueDate = '';
+    if (typeof card.assignee !== 'string') card.assignee = '';
+    if (!Array.isArray(card.labels)) card.labels = [];
+    if (!Array.isArray(card.checklist)) card.checklist = [];
+    if (!Array.isArray(card.comments)) card.comments = [];
+    return card;
+}
+
+/** Progression d'une checklist de carte : {done, total}. */
+function checklistProgress(card) {
+    const list = Array.isArray(card.checklist) ? card.checklist : [];
+    return { done: list.filter(i => i.done).length, total: list.length };
 }
 
 /** Retrouve une carte par son id, dans toutes les colonnes. */
@@ -464,7 +499,7 @@ if (typeof module !== 'undefined' && module.exports) {
         cellsTaken, layoutCanvas, deadlineClass, SIZE_CYCLE,
         CAT_COLS_MIN, CAT_COLS_MAX, youtubeId, mediaEmbed, pdfSource,
         getToolCats, searchTools, parseTags,
-        getKanban, findKanbanCard, moveKanbanCard,
+        getKanban, findKanbanCard, moveKanbanCard, ensureCardDetails, checklistProgress,
         daysInMonth, monthMatrix, shiftMonth, sortByTime,
         getShapes, getConnectors, clampShapePos, shapeEdgePoint, connectorPoints,
         resizeShape, pathBBox

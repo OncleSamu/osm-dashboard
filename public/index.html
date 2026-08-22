@@ -349,6 +349,70 @@
         </div>
     </div>
 
+    <!-- Fiche détaillée d'une carte Kanban (priorité, échéance, assigné, description,
+         étiquettes, checklist, commentaires) : ouverte par un clic sur une carte. -->
+    <div id="card-modal" class="modal hidden">
+        <div class="mini-modal card-modal-inner">
+            <h3>Carte</h3>
+            <div class="add-form-spaced">
+                <input type="text" id="cm-title" placeholder="Titre de la carte" maxlength="200">
+
+                <div class="cm-row">
+                    <label>Priorité
+                        <select id="cm-priority">
+                            <option value="">Aucune</option>
+                            <option value="basse">Basse</option>
+                            <option value="normale">Normale</option>
+                            <option value="haute">Haute</option>
+                            <option value="urgente">Urgente</option>
+                        </select>
+                    </label>
+                    <label>Échéance <input type="date" id="cm-duedate"></label>
+                    <label>Assigné à
+                        <select id="cm-assignee">
+                            <option value="">Non assigné</option>
+                        </select>
+                    </label>
+                </div>
+
+                <label class="cm-block-label">Description
+                    <textarea id="cm-description" rows="3" placeholder="Détails de la carte..."></textarea>
+                </label>
+
+                <div class="cm-section">
+                    <h4>Étiquettes</h4>
+                    <div class="card-label-chips" id="cm-labels-list"></div>
+                    <div class="cm-add-row">
+                        <input type="text" id="cm-label-name" placeholder="Nom de l'étiquette" maxlength="40">
+                        <input type="color" id="cm-label-color" value="#3b82f6">
+                        <button type="button" class="btn secondary small" data-action="cm-label-add">Ajouter</button>
+                    </div>
+                </div>
+
+                <div class="cm-section">
+                    <h4>Checklist <span class="muted" id="cm-check-progress"></span></h4>
+                    <div class="card-checklist" id="cm-checklist-list"></div>
+                    <div class="cm-add-row">
+                        <input type="text" id="cm-check-text" placeholder="Nouvel élément">
+                        <button type="button" class="btn secondary small" data-action="cm-check-add">Ajouter</button>
+                    </div>
+                </div>
+
+                <div class="cm-section">
+                    <h4>Commentaires</h4>
+                    <div class="card-comments" id="cm-comments-list"></div>
+                    <div class="cm-add-row">
+                        <textarea id="cm-comment-text" rows="2" placeholder="Ajouter un commentaire..."></textarea>
+                        <button type="button" class="btn secondary small" data-action="cm-comment-add">Publier</button>
+                    </div>
+                </div>
+            </div>
+            <div class="mini-modal-actions">
+                <button class="btn primary" id="cm-close">Fermer</button>
+            </div>
+        </div>
+    </div>
+
     <!-- osm-core.js d'abord : app.js utilise ses fonctions -->
     <script src="osm-core.js" defer></script>
     <script src="app.js" defer></script>

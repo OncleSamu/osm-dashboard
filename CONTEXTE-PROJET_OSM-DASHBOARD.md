@@ -365,6 +365,35 @@ Le client envoie la config COMPLÈTE à chaque sauvegarde (debounce) ; le serveu
       console. Suites revérifiées : conventions (114/114, un contrôle de plus),
       `npm test` (279/279, inchangé).
 
+18. **Fiche détaillée des cartes Kanban** (demande explicite du propriétaire). Une carte
+    n'était qu'un texte et une pastille de couleur sans nom ; cliquer dessus ne faisait
+    rien, double-cliquer ouvrait un `prompt()` limité au texte. Ajout, dans
+    `osm-core.js` (`ensureCardDetails`, `checklistProgress`) : `description`, `priority`
+    (`''`/`basse`/`normale`/`haute`/`urgente`, sans accent ni majuscule — §2.2), `dueDate`,
+    `assignee` (choisi parmi les comptes OSM-DASHBOARD existants, `GET /api/users`, pas de
+    texte libre), `labels` (étiquettes nommées et colorées, remplacent l'ancienne pastille
+    unique — migration à usage unique, même principe que `page.notes` → `page.shapes` du
+    tableau blanc), `checklist`, `comments` (auteur = compte connecté). Modale `#card-modal`
+    ouverte par un simple clic sur la carte (le double-clic-`prompt()` est retiré) ; édition
+    appliquée à chaque changement de champ, sans bouton « Enregistrer » séparé — même
+    principe que le panneau de style du tableau blanc. Le bouton « + Carte » créait aussi une
+    carte par `prompt()` : retiré au passage (bloquait les vérifications en navigateur
+    piloté), remplacé par une carte vide dont la fiche s'ouvre directement pour la nommer.
+    Reliquat de code mort retiré : `SOFT_PALETTE`, plus utilisé une fois la pastille unique
+    disparue (son usage annoncé pour les notes du tableau blanc n'existait déjà plus).
+    **Bogue réel trouvé et corrigé en vérifiant en navigateur** : la case à cocher d'un
+    élément de checklist prenait toute la largeur de sa ligne (texte et bouton de
+    suppression rejetés à droite, texte compressé sur plusieurs lignes) — elle héritait de
+    `.add-form-spaced input { width:100% }` (règle préexistante pour la modale de page) faute
+    de `flex` propre pour s'en affranchir, exactement le piège de spécificité déjà documenté
+    ailleurs dans la suite pour les champs de formulaire. Corrigé (`flex:none; width:auto`
+    sur la case), revérifié visuellement. Tests : `test/core.test.js` (8 cas nouveaux —
+    migration `label`→`labels`, valeurs par défaut, `checklistProgress`) ; `npm test` :
+    298/298 (contre 290). Vérifié en navigateur bout en bout (création, priorité, échéance,
+    assigné, étiquette, checklist, commentaire, fermeture, rechargement — tout persiste).
+    Le tableau blanc (nouvelles formes, typographie du texte, style des connecteurs), demandé
+    dans la même conversation, est un chantier séparé, pas engagé ici.
+
 Décision transverse (COMMUN SUITE) : l'intégration inter-outils (widgets alertes/compteurs
 tirés d'OSM-ITAM, OSM-INCIDENT, etc.) est volontairement REPORTÉE à la fin, quand tous les
 outils exposeront une API de lecture à jeton.
@@ -408,6 +437,14 @@ outils exposeront une API de lecture à jeton.
 7. Tableau blanc : calques, groupes, export SVG/PNG, pages multiples — hors périmètre
    assumé du MVP diagramme (point 17). `wall`/`osmboard` (v5.6) retirés depuis (point 17),
    redondants avec la grille de widgets classique.
+7 bis. **Tableau blanc, demandé dans la même conversation que le point 18 (fiche de
+   carte Kanban), pas engagé** : convergence du texte dans les formes (centrage, choix de
+   la position horizontale/verticale, police/taille/couleur/gras — le losange en
+   particulier n'a aujourd'hui aucun centrage vertical) ; sélecteur de formes avec une
+   bibliothèque élargie (triangle, flèche bloc, parallélogramme, étoile, hexagone) ;
+   connecteurs sélectionnables et stylables (couleur/épaisseur/pointillé/style de flèche —
+   aujourd'hui aucune option, pas même sélectionnables). Chantier séparé, décidé avec le
+   propriétaire.
 14. **v5.7 (mise en conformité socle)** : S3 CSRF (`lib/csrf.js` + enveloppe fetch),
     format de hachage `<sel hex>:<hash hex>` avec migration transparente de l'ancien
     `scrypt$…`, variables `ADMIN_*`, cookie `osm.dashboard.sid`, `sameSite=lax` / 8 h,

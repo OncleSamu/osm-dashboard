@@ -341,7 +341,7 @@ describe('parseTags', () => {
 /* ==================================================================
  * Page Kanban : structure et déplacements de cartes
  * ================================================================== */
-const { getKanban, findKanbanCard, moveKanbanCard } = require('../public/osm-core');
+const { getKanban, findKanbanCard, moveKanbanCard, ensureCardDetails, checklistProgress } = require('../public/osm-core');
 
 describe('getKanban', () => {
     test('crée trois colonnes par défaut sur une page neuve', () => {
@@ -393,6 +393,66 @@ describe('moveKanbanCard', () => {
         const f = findKanbanCard(cols, 'c3');
         assert.equal(f.ci, 1); assert.equal(f.idx, 0);
         assert.equal(findKanbanCard(cols, 'nope'), null);
+    });
+});
+
+describe('ensureCardDetails — fiche de carte', () => {
+    test('migre l\'ancienne pastille de couleur en étiquette sans nom', () => {
+        const card = { id: 'c1', text: 'un', label: '#f97316' };
+        ensureCardDetails(card);
+        assert.equal(card.label, undefined);
+        assert.equal(card.labels.length, 1);
+        assert.equal(card.labels[0].color, '#f97316');
+        assert.equal(card.labels[0].name, '');
+        assert.ok(card.labels[0].id);
+    });
+
+    test('ancienne pastille vide -> aucune étiquette, pas de tableau fantôme', () => {
+        const card = { id: 'c1', text: 'un', label: '' };
+        ensureCardDetails(card);
+        assert.deepEqual(card.labels, []);
+    });
+
+    test('carte déjà migrée (labels présent) : label résiduel ignoré, pas re-migré', () => {
+        const card = { id: 'c1', text: 'un', label: '#000', labels: [{ id: 'x', name: 'Urgent', color: '#ef4444' }] };
+        ensureCardDetails(card);
+        assert.equal(card.labels.length, 1);
+        assert.equal(card.labels[0].name, 'Urgent');
+    });
+
+    test('carte neuve : tous les champs par défaut, rien ne plante', () => {
+        const card = { id: 'c1', text: 'un' };
+        ensureCardDetails(card);
+        assert.equal(card.description, '');
+        assert.equal(card.priority, '');
+        assert.equal(card.dueDate, '');
+        assert.equal(card.assignee, '');
+        assert.deepEqual(card.labels, []);
+        assert.deepEqual(card.checklist, []);
+        assert.deepEqual(card.comments, []);
+    });
+
+    test('valeurs déjà présentes : conservées telles quelles', () => {
+        const card = { id: 'c1', text: 'un', priority: 'haute', description: 'Détail' };
+        ensureCardDetails(card);
+        assert.equal(card.priority, 'haute');
+        assert.equal(card.description, 'Détail');
+    });
+
+    test('getKanban appelle la migration sur chaque carte de chaque colonne', () => {
+        const page = { columns: [{ id: 'a', name: 'A', cards: [{ id: 'c1', text: 'un', label: '#22c55e' }] }] };
+        const cols = getKanban(page);
+        assert.deepEqual(cols[0].cards[0].labels.map(l => l.color), ['#22c55e']);
+    });
+});
+
+describe('checklistProgress', () => {
+    test('compte les éléments cochés sur le total', () => {
+        const card = { checklist: [{ done: true }, { done: false }, { done: true }] };
+        assert.deepEqual(checklistProgress(card), { done: 2, total: 3 });
+    });
+    test('pas de checklist -> 0/0', () => {
+        assert.deepEqual(checklistProgress({}), { done: 0, total: 0 });
     });
 });
 

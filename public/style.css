@@ -1261,6 +1261,51 @@ body:not(.editing-active) .card:hover {
 .mini-modal h3 { margin: 0 0 16px; font-size: 1.05rem; }
 .mini-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
+/* ---- Fiche de carte Kanban : modale plus large, avec sections ---- */
+.card-modal-inner { max-width: 640px; max-height: 86vh; overflow-y: auto; }
+.cm-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.cm-row label { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 5px; font-size: .82rem; color: var(--text-muted); }
+.cm-row select, .cm-row input[type=date] { width: 100%; padding: 8px 10px; }
+.cm-block-label { display: flex; flex-direction: column; gap: 5px; font-size: .82rem; color: var(--text-muted); }
+.cm-block-label textarea { width: 100%; resize: vertical; padding: 8px 10px; font: inherit; }
+
+.cm-section { border-top: 1px solid var(--border); padding-top: 14px; }
+.cm-section h4 { margin: 0 0 8px; font-size: .86rem; display: flex; align-items: center; gap: 8px; }
+.cm-add-row { display: flex; gap: 8px; margin-top: 8px; align-items: flex-start; }
+.cm-add-row input[type=text] { flex: 1; padding: 7px 9px; }
+.cm-add-row input[type=color] { width: 34px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
+.cm-add-row textarea { flex: 1; resize: vertical; padding: 7px 9px; font: inherit; }
+
+.card-label-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.card-label-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 5px 3px 10px; border-radius: 12px; font-size: .78rem; font-weight: 600; color: #fff;
+}
+.card-label-chip button {
+    border: none; background: rgba(0,0,0,.25); color: #fff; border-radius: 50%;
+    width: 16px; height: 16px; line-height: 1; cursor: pointer; font-size: .68rem; padding: 0;
+}
+.card-label-chip button:hover { background: rgba(0,0,0,.45); }
+
+.card-checklist { display: flex; flex-direction: column; gap: 4px; }
+.card-checklist-row { display: flex; align-items: center; gap: 8px; font-size: .86rem; }
+.card-checklist-row.done .ck-text { color: var(--text-muted); text-decoration: line-through; }
+.card-checklist-row .ck-text { flex: 1; }
+/* La case n'a pas de flex-basis propre (UA : flex 0 1 auto) : sans "flex: none"
+   ici, elle retombe sur .add-form-spaced input{width:100%} (modale de page)
+   et prend toute la largeur de la ligne. Piège identique à celui déjà
+   documenté en tête d'osm-theme.css pour les champs de saisie. */
+.card-checklist-row input[type=checkbox] { flex: none; width: auto; }
+.card-checklist-row button {
+    border: none; background: none; color: var(--text-muted); cursor: pointer; font-size: .78rem; padding: 2px 4px;
+}
+.card-checklist-row button:hover { color: var(--danger); }
+
+.card-comments { display: flex; flex-direction: column; gap: 10px; max-height: 220px; overflow-y: auto; }
+.card-comment { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: .84rem; }
+.card-comment-head { display: flex; justify-content: space-between; gap: 8px; font-size: .74rem; color: var(--text-muted); margin-bottom: 4px; }
+.card-comment-text { white-space: pre-wrap; word-break: break-word; }
+
 /* ---- Grille de choix du type de page (modale de page) ---- */
 .page-type-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .page-type-option { padding: 10px 12px; }
@@ -1385,14 +1430,26 @@ body.page-fullscreen #canvas-container {
 }
 .kanban-card:hover { border-color: color-mix(in srgb, var(--primary-color) 40%, transparent); }
 .kanban-card.dragging { opacity: .4; cursor: grabbing; }
+.kanban-card.overdue { border-left: 3px solid var(--danger); }
 .kanban-card-text { padding-right: 16px; }
-.kanban-card-label {
-    display: block; width: 36px; height: 5px; border-radius: 3px; margin-bottom: 7px;
-    padding: 0; border: none; background: color-mix(in srgb, var(--text-muted) 40%, transparent); cursor: default;
+
+/* ---- Étiquettes sur la tuile (pastilles nommées, remplacent l'ancienne
+   pastille de couleur unique) ---- */
+.kanban-card-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.kanban-card-label-chip {
+    font-size: .68rem; font-weight: 600; padding: 1px 7px; border-radius: 9px; color: #fff;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-button.kanban-card-label { cursor: pointer; }
-button.kanban-card-label.empty { background: transparent; border: 1px dashed var(--border); }
-button.kanban-card-label:hover { border-color: var(--primary-color); }
+
+/* ---- Ligne méta (échéance, priorité, assigné, checklist, commentaires) ---- */
+.kanban-card-meta {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px;
+    font-size: .74rem; color: var(--text-muted);
+}
+.kanban-card-meta span { display: inline-flex; align-items: center; gap: 3px; }
+.kanban-card.overdue .kanban-card-meta .cm-due { color: var(--danger); font-weight: 600; }
+.cm-priority-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+
 .kanban-card-del {
     position: absolute; top: 6px; right: 6px;
     background: none; border: none; color: var(--text-muted); cursor: pointer;
