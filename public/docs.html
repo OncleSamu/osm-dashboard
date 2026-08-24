@@ -442,8 +442,8 @@
         <p>Cinq widgets affichent les indicateurs des autres outils de la suite (ITAM, INCIDENT, GRC, RISQUE, BDC) directement sur le tableau de bord. Ils fonctionnent en deux modes, sans que tu aies à changer de widget :</p>
         <dl>
             <dt>Mode lien enrichi (par défaut)</dt><dd>Sans configuration, le widget affiche l'état de l'outil et un bouton pour l'ouvrir. Utile tout de suite, même si l'outil n'expose pas encore d'API.</dd>
-            <dt>Mode live</dt><dd>Renseigne l'URL de l'outil et, si besoin, un jeton de lecture (bouton Modifier du widget). Le dashboard interroge alors <code>GET /api/summary</code> de l'outil et affiche ses indicateurs en direct, colorés par niveau (vert / bleu / orange / rouge).</dd>
-            <dt>Contrat attendu côté outil</dt><dd>L'outil doit répondre à <code>GET {url}/api/summary</code> par <code>{ "metrics": [{ "label", "value", "level" }], "status" }</code>. Le jeton, s'il est fourni, est envoyé en en-tête <code>X-OSM-Token</code>. Voir <code>lib/osm-suite.js</code> pour le contrat complet.</dd>
+            <dt>Mode live</dt><dd>Renseigne l'URL de l'outil et, si besoin, un jeton de lecture (bouton Modifier du widget). Le dashboard interroge alors <code>GET /api/osm-summary</code> de l'outil et affiche ses indicateurs en direct, colorés par niveau (vert / bleu / orange / rouge).</dd>
+            <dt>Contrat attendu côté outil</dt><dd>L'outil doit répondre à <code>GET {url}/api/osm-summary</code> par <code>{ "metrics": [{ "label", "value", "level" }], "status" }</code>. Le jeton, s'il est fourni, est envoyé en en-tête <code>X-OSM-Token</code>. Voir <code>lib/osm-suite.js</code> pour le contrat complet.</dd>
             <dt>Réseau interne</dt><dd>Les outils OSM tournent en local (ports 3001 à 3005). La protection anti-SSRF bloque les adresses internes par défaut : pour les autoriser, ajoute leur hôte à <code>OUTBOUND_ALLOWLIST</code> ou active <code>ALLOW_PRIVATE_NET=1</code>. Le widget te le rappelle si une adresse est bloquée.</dd>
         </dl>
     </article>

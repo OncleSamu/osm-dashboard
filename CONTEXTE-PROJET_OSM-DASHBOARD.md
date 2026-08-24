@@ -23,7 +23,7 @@ fonction métier des autres outils. Il ne gère ni incidents (OSM-INCIDENT, 3001
 (OSM-ITAM, 3002), ni conformité (OSM-GRC, 3004), ni base de connaissance (OSM-BDC, 3005),
 ni inventaire réseau (OSM-INFRA, 3006). OSM-RISQUE (3003) est **réservé, non développé**.
 Le dashboard peut *pointer* vers ces outils (widget Lien, widget Cartographie) et *afficher
-leurs indicateurs* (catégorie « Suite OSM », cockpit) via leur endpoint `/api/summary`,
+leurs indicateurs* (catégorie « Suite OSM », cockpit) via leur endpoint `/api/osm-summary`,
 jamais dupliquer leurs données.
 
 Spécificité assumée : OSM-DASHBOARD est l'**origine de la charte graphique** et superpose
@@ -88,7 +88,7 @@ en v5.7 par la migration ; l'ancien format reste accepté et se réécrit à la 
   filtre + tri), GitHub, Horloge & Météo.
 - **Suite OSM** : cinq widgets (ITAM, INCIDENT, GRC, RISQUE, BDC) affichant les
   indicateurs des autres outils. Live si un jeton/une URL sont configurés (appel de
-  `GET /api/summary` de l'outil), sinon mode « lien enrichi » (raccourci + état).
+  `GET /api/osm-summary` de l'outil), sinon mode « lien enrichi » (raccourci + état).
 
 ### Mécanismes transverses
 - **Édition d'un widget existant** (icône, titre, description, URL) sans le recréer.
@@ -221,7 +221,7 @@ Le client envoie la config COMPLÈTE à chaque sauvegarde (debounce) ; le serveu
    possible comme donnée utilisateur) ; variables `DASHBOARD_*` (repli `OSM_*`/`DASHY_*`) ;
    ce document de contexte.
 10. **v5.3 (intégration suite)** : catégorie « Suite OSM » et cinq widgets d'indicateurs
-    des autres outils. Contrat d'API `GET /api/summary` défini dans `lib/osm-suite.js`
+    des autres outils. Contrat d'API `GET /api/osm-summary` défini dans `lib/osm-suite.js`
     (réponse `{metrics:[{label,value,level}], status}`, jeton facultatif en en-tête
     `X-OSM-Token`). Jeton OPTIONNEL : sans lui, mode « lien enrichi » ; avec lui, live.
     Les appels passent par l'anti-SSRF (guardedFetch) ; les cibles internes exigent
@@ -473,7 +473,7 @@ outils exposeront une API de lecture à jeton.
    équivalents locaux).
 1. **Intégration suite** : côté dashboard, FAIT (v5.3) — les quatre widgets et le contrat
    d'API existent. Reste à faire CÔTÉ OUTILS SOURCES : chacun (ITAM, INCIDENT, GRC, BDC)
-   doit exposer `GET /api/summary` conforme au contrat de `lib/osm-suite.js`,
+   doit exposer `GET /api/osm-summary` conforme au contrat de `lib/osm-suite.js`,
    et un mécanisme de jeton de lecture. Tant que ce n'est pas fait, les widgets restent
    en mode « lien enrichi » — ce qui est volontaire et fonctionnel.
 2. Rotation automatique des pages en mode kiosque (écran mural).

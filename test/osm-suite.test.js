@@ -68,9 +68,9 @@ describe('normalizeSummary', () => {
 });
 
 describe('summaryUrl', () => {
-    test('ajoute /api/summary et retire les slashes de fin', () => {
-        assert.equal(summaryUrl('http://localhost:3002'), 'http://localhost:3002/api/summary');
-        assert.equal(summaryUrl('http://localhost:3002/'), 'http://localhost:3002/api/summary');
+    test('ajoute /api/osm-summary et retire les slashes de fin', () => {
+        assert.equal(summaryUrl('http://localhost:3002'), 'http://localhost:3002/api/osm-summary');
+        assert.equal(summaryUrl('http://localhost:3002/'), 'http://localhost:3002/api/osm-summary');
     });
     test('URL vide -> erreur', () => {
         assert.throws(() => summaryUrl(''), /manquante/);
