@@ -30,6 +30,21 @@ services:
       # Vide = tout le web public est autorisé (les IP privées restent bloquées).
       # - OUTBOUND_ALLOWLIST=github.com,cert.ssi.gouv.fr
 
+      # --- Widgets Suite OSM (ITAM/INCIDENT/GRC/BDC, chantier 6) ---
+      # Chaque outil tourne dans son propre docker-compose.yml, sans réseau Docker
+      # partagé : ALLOW_PRIVATE_NET est nécessaire pour que guardedFetch accepte de
+      # les joindre (leurs ports publiés restent des adresses privées du point de vue
+      # du conteneur OSM-DASHBOARD). Pas de OUTBOUND_ALLOWLIST ici : cette liste
+      # remplace TOUT le reste (RSS/CVE/GitHub/Kuma en seraient exclus s'ils n'y
+      # figurent pas aussi), inadapté à ce cas.
+      - ALLOW_PRIVATE_NET=1
+
+    extra_hosts:
+      # Nom stable pour joindre les ports publiés de l'hôte depuis le conteneur
+      # (les autres outils OSM sont publiés sur l'hôte, chacun sur son port) —
+      # fonctionne aussi sous Docker Engine Linux (pas seulement Docker Desktop).
+      - "host.docker.internal:host-gateway"
+
     volumes:
       # Persistance par MONTAGE LIÉ (convention suite §9) : les données sont
       # visibles dans ./data à côté du compose. Avant le premier lancement,
