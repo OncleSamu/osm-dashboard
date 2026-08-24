@@ -471,11 +471,15 @@ outils exposeront une API de lecture à jeton.
    (`ratelimit.js`, `atomic.js`, `http.js`, `sanitize.js`, `backup.js`, `audit.js`,
    `exchange.js` restent hors de son périmètre, pas auditée si l'outil en a des
    équivalents locaux).
-1. **Intégration suite** : côté dashboard, FAIT (v5.3) — les quatre widgets et le contrat
-   d'API existent. Reste à faire CÔTÉ OUTILS SOURCES : chacun (ITAM, INCIDENT, GRC, BDC)
-   doit exposer `GET /api/osm-summary` conforme au contrat de `lib/osm-suite.js`,
-   et un mécanisme de jeton de lecture. Tant que ce n'est pas fait, les widgets restent
-   en mode « lien enrichi » — ce qui est volontaire et fonctionnel.
+1. ~~**Intégration suite**~~ — **FAIT.** Côté dashboard, v5.3 (quatre widgets + contrat
+   d'API). Côté outils sources, les quatre (ITAM, INCIDENT, GRC, BDC) exposent désormais
+   `GET /api/osm-summary` conforme au contrat de `lib/osm-suite.js`, jeton de lecture
+   obligatoire (`SUMMARY_TOKEN`, en-tête `X-OSM-Token`) — voir le `CONTEXTE-PROJET_OSM-*.md`
+   de chacun pour le détail. Le chemin a dû être renommé `/api/summary` → `/api/osm-summary`
+   en cours de route : OSM-BDC avait déjà sa propre route à ce chemin (page « Sommaire »,
+   sans rapport), collision trouvée en lançant ses tests. Sans jeton configuré côté outil,
+   le widget reste en mode « lien enrichi » (comportement par défaut, volontaire). OSM-RISQUE
+   n'existe pas encore : son widget reste forcément en mode dégradé.
 2. Rotation automatique des pages en mode kiosque (écran mural).
 3. Historique / annulation de la configuration (garder les N dernières versions).
 4. PWA installable.
