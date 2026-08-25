@@ -100,8 +100,8 @@ const WIDGET_ICONS = {
 };
 
 /** Ports et libellés par défaut des outils de la suite (côté client). */
-const OSM_PORTS  = { itam: 3002, incident: 3001, grc: 3004, bdc: 3005 };
-const OSM_LABELS = { itam: 'OSM-ITAM', incident: 'OSM-INCIDENT', grc: 'OSM-GRC', bdc: 'OSM-BDC' };
+const OSM_PORTS  = { itam: 3002, incident: 3001, grc: 3004, bdc: 3005, infra: 3006 };
+const OSM_LABELS = { itam: 'OSM-ITAM', incident: 'OSM-INCIDENT', grc: 'OSM-GRC', bdc: 'OSM-BDC', infra: 'OSM-INFRA' };
 
 /** Icônes propres à chaque outil de la suite (pour le widget OSM). */
 const OSM_TOOL_ICONS = {
@@ -165,6 +165,7 @@ const CATALOG = [
     { cat: 'suite', type: 'osm-incident', tool: 'incident', name: 'OSM-INCIDENT', hint: 'Incidents ouverts, critiques.', w: 320, h: 240 },
     { cat: 'suite', type: 'osm-grc',      tool: 'grc',      name: 'OSM-GRC',      hint: 'Conformité, actions en retard.', w: 320, h: 240 },
     { cat: 'suite', type: 'osm-bdc',      tool: 'bdc',      name: 'OSM-BDC',      hint: 'Articles, brouillons, documents.', w: 320, h: 240 },
+    { cat: 'suite', type: 'osm-infra',    tool: 'infra',    name: 'OSM-INFRA',    hint: 'Sous-réseaux, appareils, adresses.', w: 320, h: 240 },
     { cat: 'web', type: 'domain',  name: 'Domain Monitor',  hint: 'Expiration de domaine.', url: 'Nom de domaine (ex: github.com)' }
 ];
 const SPEC = Object.fromEntries(CATALOG.map(c => [c.type, c]));

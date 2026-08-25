@@ -13,11 +13,12 @@ const fakeFetch = (status, body) => async () => ({
 });
 
 describe('OSM_TOOLS', () => {
-    test('déclare les cinq outils de la suite avec leur port', () => {
+    test('déclare les six outils de la suite avec leur port', () => {
         assert.deepEqual(Object.keys(OSM_TOOLS).sort(),
-            ['bdc', 'grc', 'incident', 'itam', 'risque']);
+            ['bdc', 'grc', 'incident', 'infra', 'itam', 'risque']);
         assert.equal(OSM_TOOLS.itam.port, 3002);
         assert.equal(OSM_TOOLS.grc.port, 3004);
+        assert.equal(OSM_TOOLS.infra.port, 3006);
     });
 });
 
