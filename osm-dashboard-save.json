@@ -1,0 +1,1454 @@
+{
+  "meta": {
+    "title": "OSM-DASHBOARD",
+    "desc": "Dashboard personnel de Samuel Mallet",
+    "tabTitle": "OSM-DASHBOARD",
+    "favicon": ""
+  },
+  "theme": {
+    "bg": "#0f172a",
+    "cardBg": "#1e293b",
+    "text": "#f8fafc",
+    "primary": "#3b82f6",
+    "muted": "#94a3b8",
+    "font": "systeme",
+    "titleSize": "20",
+    "radius": "12",
+    "shadow": "normal",
+    "canvas": "dots"
+  },
+  "pages": [
+    {
+      "id": "page-1",
+      "name": "Liens Utiles",
+      "blocks": [
+        {
+          "id": "7237ba9c-3fe2-4122-913d-a60bee778c92",
+          "type": "category",
+          "icon": "",
+          "title": "Outils informatiques",
+          "desc": "Lien d'outils informatiques utiles",
+          "x": 40,
+          "y": 20,
+          "w": 600,
+          "h": 700,
+          "sections": [
+            {
+              "name": "",
+              "links": [
+                {
+                  "title": "IT-TOOLS",
+                  "url": "https://it-tools.tech/"
+                },
+                {
+                  "title": "CyberChef",
+                  "url": "https://gchq.github.io/CyberChef/"
+                },
+                {
+                  "title": "SpeedTest -Ookla",
+                  "url": "https://www.speedtest.net/fr"
+                },
+                {
+                  "title": "Downdetector",
+                  "url": "https://downdetector.fr/"
+                },
+                {
+                  "title": "IPVoid",
+                  "url": "https://www.ipvoid.com/"
+                },
+                {
+                  "title": "VirusTotal",
+                  "url": "https://www.virustotal.com"
+                },
+                {
+                  "title": "IPAddressGuide",
+                  "url": "https://www.ipaddressguide.com/fr/"
+                },
+                {
+                  "title": "PDF24",
+                  "url": "https://www.pdf24.org/fr/"
+                }
+              ]
+            }
+          ],
+          "view": "list"
+        },
+        {
+          "id": "3b7b5d5b-e060-40ef-95b4-2516282d0731",
+          "type": "category",
+          "icon": "",
+          "title": "Formation & Cours Informatique",
+          "desc": "Liens vers des formations & des cours informatiques",
+          "x": 660,
+          "y": 20,
+          "w": 600,
+          "h": 700,
+          "sections": [
+            {
+              "name": "",
+              "links": [
+                {
+                  "title": "Blog - Stéphane ROBERT",
+                  "url": "https://blog.stephane-robert.info/",
+                  "gx": 0,
+                  "gy": 0
+                },
+                {
+                  "title": "IT-CONNECT | Cours",
+                  "url": "https://www.it-connect.fr/cours-it-gratuits/",
+                  "gx": 1,
+                  "gy": 0
+                },
+                {
+                  "title": "Blog - Xavki",
+                  "url": "https://xavki.blog/",
+                  "gx": 2,
+                  "gy": 0
+                },
+                {
+                  "title": "Linuxtricks",
+                  "url": "https://www.linuxtricks.fr/pages/bienvenue-sur-linuxtricks",
+                  "gx": 3,
+                  "gy": 0
+                },
+                {
+                  "title": "SadServers",
+                  "url": "https://sadservers.com/",
+                  "gx": 0,
+                  "gy": 1
+                },
+                {
+                  "title": "Root-Me",
+                  "url": "https://www.root-me.org/",
+                  "gx": 1,
+                  "gy": 1
+                },
+                {
+                  "title": "Killercoda",
+                  "url": "https://killercoda.com/killer-shell-cks/scenario/playground",
+                  "gx": 2,
+                  "gy": 1
+                },
+                {
+                  "title": "TryHackMe",
+                  "url": "https://tryhackme.com/room/rrootme",
+                  "gx": 3,
+                  "gy": 1
+                },
+                {
+                  "title": "OSINTOPIA",
+                  "url": "https://osintopia.fr/",
+                  "gx": 0,
+                  "gy": 2
+                },
+                {
+                  "title": "RDR-IT",
+                  "url": "https://rdr-it.com/",
+                  "gx": 1,
+                  "gy": 2
+                }
+              ]
+            }
+          ],
+          "view": "list"
+        },
+        {
+          "id": "a24cf7fa-fea8-4b99-9fc9-41568b31897a",
+          "type": "category",
+          "icon": "",
+          "title": "OSINT",
+          "desc": "Lien d'outils OSINT",
+          "x": 1280,
+          "y": 20,
+          "w": 600,
+          "h": 700,
+          "sections": [
+            {
+              "name": "",
+              "links": [
+                {
+                  "title": "OSINT Framework",
+                  "url": "osintframework.com",
+                  "gx": 0,
+                  "gy": 0
+                },
+                {
+                  "title": "IntelX",
+                  "url": "intelx.io",
+                  "gx": 1,
+                  "gy": 0
+                },
+                {
+                  "title": "Shodan",
+                  "url": "shodan.io",
+                  "gx": 2,
+                  "gy": 0
+                },
+                {
+                  "title": "ViewDNS",
+                  "url": "ViewDNS.info",
+                  "gx": 3,
+                  "gy": 0
+                },
+                {
+                  "title": "WhatsMyName",
+                  "url": "whatsmyname.app",
+                  "gx": 0,
+                  "gy": 1
+                },
+                {
+                  "title": "Have I Been Pwned",
+                  "url": "haveibeenpwned.com",
+                  "gx": 1,
+                  "gy": 1
+                },
+                {
+                  "title": "Epeak Tools",
+                  "url": "tools.epeak.in",
+                  "gx": 2,
+                  "gy": 1
+                },
+                {
+                  "title": "OSINT4ALL",
+                  "url": "https://osint4all.com",
+                  "gx": 3,
+                  "gy": 1
+                }
+              ]
+            }
+          ],
+          "view": "list"
+        }
+      ]
+    },
+    {
+      "id": "page-6f11eb21-baa9-41f4-8afa-a0a2676f073d",
+      "name": "CVE",
+      "blocks": [
+        {
+          "id": "73e7394d-d33c-416e-b835-4318b23f8320",
+          "type": "cve",
+          "icon": "",
+          "title": "CVE | CERT-FR (Avis)",
+          "desc": "https://www.cert.ssi.gouv.fr/avis/feed/",
+          "x": 20,
+          "y": 20,
+          "w": 420,
+          "h": 680,
+          "url": "https://www.cert.ssi.gouv.fr/avis/feed/"
+        },
+        {
+          "id": "8f0b0c87-be4f-479d-9d54-615f323c0321",
+          "type": "cve",
+          "icon": "",
+          "title": "CVE | CERT-FR (Alerte)",
+          "desc": "https://www.cert.ssi.gouv.fr/alerte/feed/",
+          "x": 460,
+          "y": 20,
+          "w": 560,
+          "h": 340,
+          "url": "https://www.cert.ssi.gouv.fr/alerte/feed/"
+        },
+        {
+          "id": "2df75fdb-137b-4ee2-9c16-70c50c3fa6a0",
+          "type": "cve",
+          "icon": "",
+          "title": "CVE | CISA",
+          "desc": "https://www.cisa.gov/cybersecurity-advisories/all.xml",
+          "x": 1040,
+          "y": 20,
+          "w": 420,
+          "h": 680,
+          "url": "https://www.cisa.gov/cybersecurity-advisories/all.xml"
+        },
+        {
+          "id": "f8ab68cf-dc83-4be3-b203-5f1980d022f1",
+          "type": "cve",
+          "icon": "",
+          "title": "NIST",
+          "desc": "https://www.nist.gov/news-events/information%20technology/rss.xml",
+          "x": 1480,
+          "y": 20,
+          "w": 420,
+          "h": 680,
+          "url": "https://www.nist.gov/news-events/information%20technology/rss.xml"
+        },
+        {
+          "id": "5a943d0c-8aa3-4169-bb34-28e542ab5f05",
+          "type": "cve",
+          "icon": "",
+          "title": "CVE | CERT-FR (Alerte)",
+          "desc": "https://www.cert.ssi.gouv.fr/actualite/feed/",
+          "x": 460,
+          "y": 380,
+          "w": 560,
+          "h": 320,
+          "url": "https://www.cert.ssi.gouv.fr/actualite/feed/"
+        }
+      ]
+    },
+    {
+      "id": "page-3ee40939-80bf-4943-8f56-521368557cee",
+      "name": "Veille",
+      "blocks": [
+        {
+          "id": "1edfa8ae-fbca-45aa-994f-379289ea528d",
+          "type": "category",
+          "icon": "",
+          "title": "Veille Informatique - Liste",
+          "desc": "",
+          "x": 20,
+          "y": 0,
+          "w": 520,
+          "h": 360,
+          "sections": [
+            {
+              "name": "",
+              "links": [
+                {
+                  "title": "Clubic",
+                  "url": "https://www.clubic.com/antivirus-securite-informatique/",
+                  "gx": 0,
+                  "gy": 0
+                },
+                {
+                  "title": "The Hacker News",
+                  "url": "https://thehackernews.com/",
+                  "gx": 1,
+                  "gy": 0
+                },
+                {
+                  "title": "Feeder",
+                  "url": "https://feeder.co/discover/405ae9adf6/thehackernews-com",
+                  "gx": 2,
+                  "gy": 0
+                },
+                {
+                  "title": "Unit42",
+                  "url": "https://unit42.paloaltonetworks.com/",
+                  "gx": 3,
+                  "gy": 0
+                },
+                {
+                  "title": "Zataz",
+                  "url": "https://www.zataz.com/",
+                  "gx": 0,
+                  "gy": 1
+                },
+                {
+                  "title": "IT-CONNECT",
+                  "url": "https://www.it-connect.fr/actualites/actu-securite/",
+                  "gx": 1,
+                  "gy": 1
+                },
+                {
+                  "title": "Journal du Net",
+                  "url": "https://www.journaldunet.com/cybersecurite/",
+                  "gx": 2,
+                  "gy": 1
+                },
+                {
+                  "title": "L'Usine Digitale",
+                  "url": "https://www.usine-digitale.fr/cybersecurite/",
+                  "gx": 3,
+                  "gy": 1
+                },
+                {
+                  "title": "Crowdstrike",
+                  "url": "https://www.crowdstrike.com/en-us/blog/",
+                  "gx": 0,
+                  "gy": 2
+                },
+                {
+                  "title": "CERT-FR",
+                  "url": "https://cert.ssi.gouv.fr/",
+                  "gx": 1,
+                  "gy": 2
+                },
+                {
+                  "title": "Le Big Data",
+                  "url": "https://www.lebigdata.fr/",
+                  "gx": 2,
+                  "gy": 2
+                },
+                {
+                  "title": "Next.ink",
+                  "url": "https://next.ink/category/securite/",
+                  "gx": 3,
+                  "gy": 2
+                },
+                {
+                  "title": "Phoronix",
+                  "url": "https://www.phoronix.com/",
+                  "gx": 0,
+                  "gy": 3
+                }
+              ]
+            }
+          ],
+          "view": "grid"
+        },
+        {
+          "id": "c9e68b05-be4e-4aab-8f36-e4aebb9c8e90",
+          "type": "rss",
+          "icon": "",
+          "title": "IT-CONNECT",
+          "desc": "https://www.it-connect.fr/feed/",
+          "x": 20,
+          "y": 380,
+          "w": 520,
+          "h": 380,
+          "url": "https://www.it-connect.fr/feed/"
+        },
+        {
+          "id": "5b115ac0-fbe5-4470-afd8-5338cef4cd6b",
+          "type": "rss",
+          "icon": "",
+          "title": "Le Big Data - Cyber Feed",
+          "desc": "https://www.lebigdata.fr/securite/feed",
+          "x": 560,
+          "y": 0,
+          "w": 660,
+          "h": 360,
+          "url": "https://www.lebigdata.fr/securite/feed"
+        },
+        {
+          "id": "905fe488-8bdb-4522-88a3-e63e78f959bd",
+          "type": "rss",
+          "icon": "",
+          "title": "Next.ink",
+          "desc": "https://next.ink/feed/free",
+          "x": 560,
+          "y": 380,
+          "w": 660,
+          "h": 380,
+          "url": "https://next.ink/feed/free"
+        },
+        {
+          "id": "b91b7657-b070-4c30-a833-dddbd2908a33",
+          "type": "rss",
+          "icon": "",
+          "title": "The Hacker News",
+          "desc": "https://feeds.feedburner.com/TheHackersNews",
+          "x": 1240,
+          "y": 0,
+          "w": 680,
+          "h": 360,
+          "url": "https://feeds.feedburner.com/TheHackersNews"
+        },
+        {
+          "id": "93fc227b-5d7e-476d-bb89-e0fa1af216a9",
+          "type": "rss",
+          "icon": "",
+          "title": "Zataz",
+          "desc": "https://www.zataz.com/rss/zataz-news.rss",
+          "x": 1240,
+          "y": 380,
+          "w": 680,
+          "h": 380,
+          "url": "https://www.zataz.com/rss/zataz-news.rss"
+        }
+      ]
+    },
+    {
+      "id": "page-2a1f67cd-ce36-48a2-a97a-832ff75d4540",
+      "name": "Cartographie d'outils",
+      "blocks": [
+        {
+          "id": "b578856c-df54-44b4-a40c-e4c6d2d69271",
+          "type": "toolmap",
+          "icon": "",
+          "title": "Cartographie d'outils Système & Réseau",
+          "desc": "",
+          "x": 500,
+          "y": 20,
+          "w": 460,
+          "h": 740,
+          "categories": [
+            {
+              "id": "cat-c8d31406-d88f-4fa6-8ee4-1a2eb47fb7c9",
+              "name": "Administration des serveurs",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Termix",
+                  "icon": "",
+                  "url": "https://termix.site/",
+                  "desc": "Solution opensource d'administration de serveurs via une interface web",
+                  "tags": [
+                    "opensource",
+                    "serveur",
+                    "administration"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Tunnelto",
+                  "icon": "",
+                  "url": "https://tunnelto.dev/",
+                  "desc": "outil CLI opensource pour exposer un serveur local via une URL publique",
+                  "tags": [
+                    "serveur",
+                    "exposition serveur local"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "mkcert",
+                  "icon": "",
+                  "url": "https://github.com/FiloSottile/mkcert",
+                  "desc": "outil opensource pour créer des certificats SSL/TLS de développement local",
+                  "tags": [
+                    "certificat",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Tunnelto",
+                  "icon": "",
+                  "url": "https://tunnelto.dev",
+                  "desc": "Outil CLI opensource pour exposer un serveur local via une URL publique",
+                  "tags": [
+                    "opensource",
+                    "serveur local"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-6169d600-71d8-4798-bdfe-b07254592dfa",
+              "name": "Trafic réseau",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Maltrail",
+                  "icon": "",
+                  "url": "https://github.com/stamparm/maltrail",
+                  "desc": "Système de détection de trafic malveillant opensource",
+                  "tags": [
+                    "réseau",
+                    "trafic",
+                    "malveillang"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "NetWatch",
+                  "icon": "",
+                  "url": "https://netwatchlabs.com/",
+                  "desc": "Application centralisant les infos réseau dans un terminal (interfaces, connexions, sondes, paquets...)",
+                  "tags": [
+                    "infos réseaux"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Scanopy",
+                  "icon": "",
+                  "url": "https://scanopy.net/",
+                  "desc": "solution opensource de gestion des schémas réseaux",
+                  "tags": [
+                    "opensource",
+                    "schéma",
+                    "réseau"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "sniffnet",
+                  "icon": "",
+                  "url": "https://sniffnet.net",
+                  "desc": "Outil de surveillance du trafic internet en temps réel sur navigateur",
+                  "tags": [
+                    "surveillance",
+                    "trafic internet",
+                    "réseau"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Crowdsec",
+                  "icon": "",
+                  "url": "https://doc.crowdsec.net/",
+                  "desc": "IDS/IPS collaboratif opensource",
+                  "tags": [
+                    "opensource",
+                    "ids",
+                    "ips"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "NetProbe Lite",
+                  "icon": "",
+                  "url": "https://github.com/plaintextpackets/netprobe_lite",
+                  "desc": "outil opensource de surveillance des performances à domicile",
+                  "tags": [
+                    "opensource",
+                    "réseau",
+                    "performance",
+                    "domicile"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-f37346c3-8a30-4283-8394-45e525126c89",
+              "name": "Serveur réseau",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Pangolin",
+                  "icon": "",
+                  "url": "https://pangolin.net/",
+                  "desc": "solution opensource de reverseproxy sécurisant et exposant les applications",
+                  "tags": [
+                    "opensource",
+                    "reverse proxy"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-5c5c7c7c-a218-4c87-9e4e-7c578a17ab8f",
+              "name": "Cloud",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Opencloud",
+                  "icon": "",
+                  "url": "https://opencloud.eu",
+                  "desc": "solution de partage et de gestion de fichiers opensource (Zéro Trust, Zéro BDD)",
+                  "tags": [
+                    "cloud",
+                    "gestion de fichier",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-03b621c3-545e-43ce-87ba-6764bcacc4fb",
+              "name": "IPAM",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "phpIPAM",
+                  "icon": "",
+                  "url": "https://phpipam.net/",
+                  "desc": "solution opensource de gestion des adresses IP",
+                  "tags": [
+                    "opensource",
+                    "ipam",
+                    "adresse ip"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Netbox",
+                  "icon": "",
+                  "url": "https://github.com/netbox-community/netbox",
+                  "desc": "solution opensource de gestion des adresses IP",
+                  "tags": [
+                    "opensource",
+                    "ipam",
+                    "adresse IP"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-30f5ec3a-3735-4bf4-b285-99d62ac81a99",
+              "name": "Lab",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Homelable",
+                  "icon": "",
+                  "url": "https://github.com/Pouzor/homelable",
+                  "desc": "Outil permettant de structurer et documenter son homelab",
+                  "tags": [
+                    "lab",
+                    "système",
+                    "réseau"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-3ba82531-e147-4870-81b8-4ad63573e1f5",
+              "name": "Supervision",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "SigNoz",
+                  "icon": "",
+                  "url": "https://signoz.io",
+                  "desc": "plateforce d'observabilité opensource",
+                  "tags": [
+                    "opensource",
+                    "observabilité"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Grafana",
+                  "icon": "",
+                  "url": "https://grafana.com/",
+                  "desc": "Outil de supervision d'infrastructures",
+                  "tags": [
+                    "supervision",
+                    "grafana"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-f063491c-bf63-41ca-a9cb-6a5a22065a4f",
+              "name": "VPN",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Netbird",
+                  "icon": "",
+                  "url": "https://netbird.io/",
+                  "desc": "logiciel libre opensource permettant de monter un VPN",
+                  "tags": [
+                    "opensource",
+                    "vpn"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b9afe2bd-748d-4d1e-8558-57dbcc0d2bc3",
+          "type": "toolmap",
+          "icon": "",
+          "title": "Cartographie d'outils Cyber",
+          "desc": "",
+          "x": 20,
+          "y": 20,
+          "w": 460,
+          "h": 740,
+          "categories": [
+            {
+              "id": "cat-2156e7ef-7cd5-40f6-80a6-a03518f03e02",
+              "name": "Vulnérabilités",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Nuclei",
+                  "icon": "",
+                  "url": "https://docs.projectdiscovery.io/opensource/nuclei/overview",
+                  "desc": "Scanneur de vulnérabilités opensource permettant de rapidement détecter les failles de sécurité.",
+                  "tags": [
+                    "scan",
+                    "vulnérabilités",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Trivy",
+                  "icon": "",
+                  "url": "https://trivy.dev/",
+                  "desc": "Scanner de sécurité opensource",
+                  "tags": [
+                    "opensource",
+                    "vulnérabilité"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-f666ac93-c0f2-401d-8a11-d4b06550f721",
+              "name": "Analyse de données",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Cyberchef",
+                  "icon": "",
+                  "url": "https://gchq.github.io/CyberChef/",
+                  "desc": "application opensource web pour analyser des données (no-code)",
+                  "tags": [
+                    "opensource",
+                    "données",
+                    "analyse"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "GoAccess",
+                  "icon": "",
+                  "url": "https://goaccess.io/",
+                  "desc": "Analyseur de logs web",
+                  "tags": [
+                    "log",
+                    "web",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-04937709-a10d-4fe9-b767-2bf381571df4",
+              "name": "Scanner de ports",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "nmap",
+                  "icon": "",
+                  "url": "https://nmap.org/",
+                  "desc": "Scan les ports d'un serveur",
+                  "tags": [
+                    "nmap",
+                    "ports"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "RustScan",
+                  "icon": "",
+                  "url": "https://rustscan.github.io/RustScan/",
+                  "desc": "Scan les ports d'un serveur en 3 secondes avant de lancer nmap",
+                  "tags": [
+                    "scan",
+                    "ports",
+                    "nmap"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-1bbd9bda-8f9e-4c72-8451-9e26c1923fcf",
+              "name": "Pentest",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Amass",
+                  "icon": "",
+                  "url": "https://github.com/owasp-amass/amass",
+                  "desc": "Découvre les sous-domaine, cartographie la surface d'attaque",
+                  "tags": [
+                    "pentest",
+                    "sous-domaine",
+                    "domaine"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Bettercap",
+                  "icon": "",
+                  "url": "https://github.com/bettercap/bettercap",
+                  "desc": "Reconnaissance réseau et attaques MITM",
+                  "tags": [
+                    "pentest",
+                    "MITM",
+                    "réseau"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-74c558d5-e53e-44e2-96b8-66783ac76f85",
+              "name": "OSINT",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Awesome OSINT Arsenal",
+                  "icon": "",
+                  "url": "https://github.com/rawfilejson/awesome-osint-arsenal",
+                  "desc": "Plusieurs outils d'OSINT all-in-one pour KALI Linux",
+                  "tags": [
+                    "OSINT"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "c97586bb-346b-46f0-9c73-ca32268a2133",
+          "type": "toolmap",
+          "icon": "",
+          "title": "Cartographie d'outils (Autre)",
+          "desc": "",
+          "x": 1440,
+          "y": 20,
+          "w": 460,
+          "h": 740,
+          "categories": [
+            {
+              "id": "cat-67f9b466-3669-49f2-a68c-e36b86accb99",
+              "name": "Bases de données",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "PostgreSQL",
+                  "icon": "",
+                  "url": "https://www.postgresql.org/",
+                  "desc": "Système de gestion de base de données open source",
+                  "tags": [
+                    "opensource",
+                    "bdd",
+                    "sql"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "MySQL",
+                  "icon": "",
+                  "url": "https://www.mysql.com/",
+                  "desc": "Système de gestion de base de données open source",
+                  "tags": [
+                    "opensource",
+                    "bdd",
+                    "sql"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-06ced48b-aa59-4d23-bf63-26d196297f78",
+              "name": "Documentation",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Draw.io",
+                  "icon": "",
+                  "url": "https://www.drawio.com/",
+                  "desc": "Création de diagrammes techniques, desktop ou web.",
+                  "tags": [
+                    "opensource",
+                    "documentation",
+                    "schéma"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Zensical",
+                  "icon": "",
+                  "url": "https://zensical.org/",
+                  "desc": "Générateur de sites statiques depuis une documentation Markdown",
+                  "tags": [
+                    "documentation",
+                    "markdown",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "ConvertX",
+                  "icon": "",
+                  "url": "https://github.com/C4illin/ConvertX",
+                  "desc": "Convertisseur de fichiers en ligne",
+                  "tags": [
+                    "fichier",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "StirlingPDF",
+                  "icon": "",
+                  "url": "https://stirling.com/",
+                  "desc": "Application opensource pour manipuler les fichiers PDF",
+                  "tags": [
+                    "PDF",
+                    "opensource",
+                    "documentation"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "DocuBrowse",
+                  "icon": "",
+                  "url": "https://github.com/linuxrebel/DocuBrowser",
+                  "desc": "application opensource indexant les documents locaux pour effectuer des recherches hybrides",
+                  "tags": [
+                    "opensource",
+                    "documentation",
+                    "index"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Excalidraw",
+                  "icon": "",
+                  "url": "https://excalidraw.com/",
+                  "desc": "application de tableau blanc collaboratif au style dessiné à la main",
+                  "tags": [
+                    "tableau blanc",
+                    "collaboratif"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Sphinx",
+                  "icon": "",
+                  "url": "https://www.sphinx-doc.org/en/master/",
+                  "desc": "générateur de documents opensource produisant des sites HTML",
+                  "tags": [
+                    "opensource",
+                    "site",
+                    "documentation"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Affine",
+                  "icon": "",
+                  "url": "https://affine.pro/",
+                  "desc": "Logiciel de prise de note type Notions opensource",
+                  "tags": [
+                    "note",
+                    "notions",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Dokiel",
+                  "icon": "",
+                  "url": "https://doc.scenari.software/Dokiel",
+                  "desc": "Logiciel pour concevoir des documentations et des supports de formation",
+                  "tags": [
+                    "documentation",
+                    "formation"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-7f897e42-0056-400b-b031-e717c391967a",
+              "name": "Messagerie",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "SimpleX Chat",
+                  "icon": "",
+                  "url": "https://simplex.chat/",
+                  "desc": "Plateforme de messagerie opensource (sans identifant, confidentiel)",
+                  "tags": [
+                    "messagerie",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-298331da-0136-4f3c-ba47-975d93504b87",
+              "name": "Développement",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Windmill",
+                  "icon": "",
+                  "url": "https://www.windmill.dev/",
+                  "desc": "plateforme opensource de développement d'outils interne, de scripts et de workflow",
+                  "tags": [
+                    "developpement",
+                    "opensource",
+                    "script"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Dioxus",
+                  "icon": "",
+                  "url": "https://dioxuslabs.com/",
+                  "desc": "framework fullstack (Rust) permettant de créer application web, desktop & mobile",
+                  "tags": [
+                    "framework",
+                    "developpement"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "JSON Crack",
+                  "icon": "",
+                  "url": "https://jsoncrack.com/",
+                  "desc": "éditeur opensource transformant les fichiers JSON, YAML, CSV... en graphiques",
+                  "tags": [
+                    "opensource",
+                    "json",
+                    "graphique"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "EmDash",
+                  "icon": "",
+                  "url": "https://emdashcms.com/",
+                  "desc": "CMS opensource pour remplacer Wordpress",
+                  "tags": [
+                    "CMS",
+                    "opensource",
+                    "wordpress"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Phptop",
+                  "icon": "",
+                  "url": "https://github.com/bearstech/phptop",
+                  "desc": "Outil open source pour analyser les performances des applications PHP",
+                  "tags": [
+                    "php",
+                    "analyse",
+                    "open source"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-7856336a-d402-4e5a-b2fd-d2d0cf6970f5",
+              "name": "Gestion de projet",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Tenzu",
+                  "icon": "",
+                  "url": "https://tenzu.net/fr/",
+                  "desc": "outil opensource de gestion de projets (tableau kanban, collaborative...)",
+                  "tags": [
+                    "projet",
+                    "opensource",
+                    "collaborative"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-277d5db5-aa7d-4567-8f70-455007f4c9c0",
+              "name": "Autre",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Voicebox",
+                  "icon": "",
+                  "url": "https://voicebox.sh/",
+                  "desc": "studio de synthèse vocale opensource local-first",
+                  "tags": [
+                    "son",
+                    "opensource",
+                    "auto-herbergé"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "OpenCut",
+                  "icon": "",
+                  "url": "https://opencut.app/",
+                  "desc": "Montage vidéo type Capcut opensource",
+                  "tags": [
+                    "montage vidéo",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "IMMICH",
+                  "icon": "",
+                  "url": "https://immich.app/",
+                  "desc": "Solution opensource de sauvegarde de photos & vidéos des smartphones",
+                  "tags": [
+                    "photo",
+                    "sauvegarde",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cfe4ef8b-5c8a-4010-a7b2-6d0cab365466",
+          "type": "link",
+          "icon": "",
+          "title": "Cartographie - Stéphane ROBERT",
+          "desc": "",
+          "x": 320,
+          "y": 780,
+          "w": 440,
+          "h": 100,
+          "url": "https://blog.stephane-robert.info/outils/"
+        },
+        {
+          "id": "6d337303-aabf-40a8-88dd-1c8f9cc80ca0",
+          "type": "toolmap",
+          "icon": "",
+          "title": "Cartographie d'outils Devops",
+          "desc": "",
+          "x": 980,
+          "y": 20,
+          "w": 440,
+          "h": 740,
+          "categories": [
+            {
+              "id": "cat-13a92701-97e4-45c2-98bb-119298ef508b",
+              "name": "Docker",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Dozzle",
+                  "icon": "",
+                  "url": "https://dozzle.dev/",
+                  "desc": "Outil de visualisation des logs Docker en temps réel",
+                  "tags": [
+                    "docker",
+                    "logs"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Dockhand",
+                  "icon": "",
+                  "url": "https://dockhand.pro/",
+                  "desc": "solution de gestion pour les environnements Docker",
+                  "tags": [
+                    "docker",
+                    "gestion docker"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Maintenant",
+                  "icon": "",
+                  "url": "https://maintenant.dev/fr/",
+                  "desc": "Outil de supervision pour Docker & Kubernetes",
+                  "tags": [
+                    "conteneur",
+                    "opensource",
+                    "supervision"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Dokploy",
+                  "icon": "",
+                  "url": "https://dokploy.com/",
+                  "desc": "PaaS opensource pour la gestion de conteneurs",
+                  "tags": [
+                    "opensource",
+                    "paas",
+                    "docker"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "Arcane",
+                  "icon": "",
+                  "url": "https://getarcane.app/",
+                  "desc": "Outil opensource de management de conteneur docker",
+                  "tags": [
+                    "opensource",
+                    "conteneur",
+                    "docker"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-529ca958-9dd0-4023-addd-8dd86ad0b72b",
+              "name": "Outils auto-hebergés",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Vaultwarden",
+                  "icon": "",
+                  "url": "https://github.com/dani-garcia/vaultwarden",
+                  "desc": "Serveur Bitwarden alternatif",
+                  "tags": [
+                    "password",
+                    "mot de passe",
+                    "autohebergé"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-9e30104b-cf56-423c-ab65-09217aade11a",
+              "name": "Conteneurs | Kubernetes",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Coolify",
+                  "icon": "",
+                  "url": "https://coolify.io/",
+                  "desc": "PaaS opensource auto-hebergé afin de déployer des serveurs",
+                  "tags": [
+                    "conteneurs",
+                    "auto-herbergé",
+                    "opensource"
+                  ],
+                  "cmd": ""
+                },
+                {
+                  "name": "KubeVirt",
+                  "icon": "",
+                  "url": "https://kubevirt.io/",
+                  "desc": "Exécuter des VMs sur Kubernetes",
+                  "tags": [
+                    "Kubernetes",
+                    "conteneur",
+                    "vm"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-804cc0e5-ddea-4725-9831-7c99d041ca83",
+              "name": "Git",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "GitButler",
+                  "icon": "",
+                  "url": "https://gitbutler.com/",
+                  "desc": "Système de contrôle de version basé sur Git",
+                  "tags": [
+                    "git"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            },
+            {
+              "id": "cat-6dc6a5e0-c321-453f-8f30-c53bc7bc4a97",
+              "name": "Automatisation",
+              "icon": "",
+              "tools": [
+                {
+                  "name": "Ansible",
+                  "icon": "",
+                  "url": "https://docs.ansible.com/",
+                  "desc": "Plateforme d'automatisation de la configuration & gestion des ordinateurs",
+                  "tags": [
+                    "ansible",
+                    "automatisation"
+                  ],
+                  "cmd": ""
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "776998f7-07a4-4dba-bcf9-d23efb93feb5",
+          "type": "link",
+          "icon": "",
+          "title": "Awesome Privacy",
+          "desc": "",
+          "x": 20,
+          "y": 780,
+          "w": 280,
+          "h": 100,
+          "url": "https://github.com/lissy93/awesome-privacy"
+        },
+        {
+          "id": "9fb02aba-fcab-4419-b9a0-f56caab66876",
+          "type": "link",
+          "icon": "",
+          "title": "SILL",
+          "desc": "Socle Interministériel des Logiciels Libres",
+          "x": 780,
+          "y": 780,
+          "w": 320,
+          "h": 100,
+          "url": "https://code.gouv.fr/sill/"
+        },
+        {
+          "id": "558311ad-4c7a-45ae-9cbf-cff9e0cf5018",
+          "type": "link",
+          "icon": "",
+          "title": "Comptoir du Libre",
+          "desc": "",
+          "x": 1120,
+          "y": 780,
+          "w": 280,
+          "h": 100,
+          "url": "https://comptoir-du-libre.org/fr/softwares"
+        },
+        {
+          "id": "cf69255d-34a2-44f8-ab14-6470b1ffa86b",
+          "type": "link",
+          "icon": "",
+          "title": "Cybersecurity Projects",
+          "desc": "",
+          "x": 1420,
+          "y": 780,
+          "w": 300,
+          "h": 100,
+          "url": "https://github.com/CarterPerez-dev/Cybersecurity-Projects"
+        }
+      ]
+    }
+  ],
+  "alerts": {
+    "enabled": true,
+    "rules": {
+      "disk": {
+        "on": true,
+        "threshold": 90
+      },
+      "cpu": {
+        "on": false,
+        "threshold": 90
+      },
+      "ram": {
+        "on": true,
+        "threshold": 90
+      },
+      "docker": {
+        "on": true
+      },
+      "ping": {
+        "on": true
+      },
+      "kuma": {
+        "on": true
+      },
+      "statping": {
+        "on": true
+      },
+      "domain": {
+        "on": true,
+        "threshold": 30
+      },
+      "deadlines": {
+        "on": true,
+        "threshold": 7
+      }
+    },
+    "notifyBanner": true,
+    "notifyBrowser": false,
+    "notifyWebhook": false,
+    "webhookUrl": ""
+  }
+}
