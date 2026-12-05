@@ -135,6 +135,15 @@ describe('Lecteur — la requête forgée est refusée', () => {
         const leaked = alerts.filter(a => ['disk', 'cpu', 'ram', 'docker'].includes(a.rule));
         assert.deepEqual(leaked, [], 'aucune alerte système ne doit sortir');
     });
+
+    test('ne peut PAS déclencher /api/alerts/test ni gérer /api/backups (403)', async () => {
+        const wh = await api(cookie, '/api/alerts/test', {
+            method: 'POST', body: JSON.stringify({ url: 'https://exemple.fr/hook' })
+        });
+        assert.equal(wh.status, 403);
+        assert.equal((await api(cookie, '/api/backups')).status, 403);
+        assert.equal((await api(cookie, '/api/backups', { method: 'POST', body: '{}' })).status, 403);
+    });
 });
 
 describe('Éditeur', () => {
@@ -148,6 +157,13 @@ describe('Éditeur', () => {
 
     test('voit les widgets système', async () => {
         assert.equal((await api(cookie, '/api/sysinfo')).status, 200);
+    });
+
+    test('peut lister les noms actifs pour l\'assignation Kanban (/api/users/names)', async () => {
+        const res = await api(cookie, '/api/users/names');
+        assert.equal(res.status, 200);
+        const { users } = await res.json();
+        assert.ok(users.includes('admin') && users.includes('bob') && users.includes('lea'));
     });
 
     test('ne peut PAS gérer les comptes', async () => {

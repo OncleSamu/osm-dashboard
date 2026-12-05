@@ -12,11 +12,20 @@
         const { theme = {}, title, favicon } = await r.json();
         const root = document.documentElement;
 
+        const FONT_STACKS = {
+            systeme: "'Segoe UI', system-ui, -apple-system, sans-serif",
+            inter:   "Inter, 'Segoe UI', system-ui, sans-serif",
+            mono:    "'JetBrains Mono', 'Cascadia Code', Consolas, 'Courier New', monospace",
+            serif:   "Georgia, 'Times New Roman', serif",
+            rounded: "'Trebuchet MS', Verdana, sans-serif"
+        };
+
         if (theme.bg)      root.style.setProperty('--bg-color', theme.bg);
         if (theme.cardBg)  root.style.setProperty('--card-bg', theme.cardBg);
         if (theme.text)    root.style.setProperty('--text-main', theme.text);
         if (theme.primary) root.style.setProperty('--primary-color', theme.primary);
-        if (theme.font)    root.style.setProperty('--font-family', theme.font);
+        if (theme.muted)   root.style.setProperty('--text-muted', theme.muted);
+        if (theme.font)    root.style.setProperty('--font-family', FONT_STACKS[theme.font] || theme.font);
         if (theme.radius)  root.style.setProperty('--radius', theme.radius + 'px');
 
         if (title) {

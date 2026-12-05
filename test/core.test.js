@@ -684,3 +684,115 @@ describe('SHAPE_POINTS — formes à polygone du tableau blanc', () => {
     });
 });
 
+const {
+    collectAllTags, filterToolsMultiTag, globalSearchIndex, exportWhiteboardSvg
+} = require('../public/osm-core');
+
+describe('Cartographie — facettes multi-tags', () => {
+    const cats = [
+        {
+            name: 'Bases', tools: [
+                { name: 'Redis', desc: 'Cache mémoire', tags: ['cache', 'nosql', 'docker'] },
+                { name: 'PostgreSQL', desc: 'Relationnel', tags: ['sql', 'docker'] }
+            ]
+        },
+        {
+            name: 'Réseau', tools: [
+                { name: 'Traefik', desc: 'Reverse proxy', tags: ['proxy', 'docker'] }
+            ]
+        }
+    ];
+
+    test('collectAllTags compte et trie les tags uniques', () => {
+        const all = collectAllTags(cats);
+        assert.equal(all[0].tag, 'docker');
+        assert.equal(all[0].count, 3);
+        assert.equal(all.length, 5);
+    });
+
+    test('filterToolsMultiTag applique un ET logique sur plusieurs tags', () => {
+        const hits = filterToolsMultiTag(cats, '', ['docker', 'cache']);
+        assert.equal(hits.length, 1);
+        assert.equal(hits[0].tool.name, 'Redis');
+
+        const none = filterToolsMultiTag(cats, '', ['sql', 'cache']);
+        assert.equal(none.length, 0);
+    });
+
+    test('filterToolsMultiTag combine texte et tags', () => {
+        const hits = filterToolsMultiTag(cats, 'proxy', ['docker']);
+        assert.equal(hits.length, 1);
+        assert.equal(hits[0].tool.name, 'Traefik');
+    });
+});
+
+describe('globalSearchIndex — recherche globale unifiée', () => {
+    const pages = [
+        {
+            id: 'p1', name: 'Outils', blocks: [
+                {
+                    id: 'c1', type: 'category', title: 'Sécurité',
+                    sections: [{ name: 'Analyse', links: [{ title: 'CyberChef', url: 'https://gchq.github.io/CyberChef/' }] }]
+                },
+                {
+                    id: 'bm1', type: 'bookmarks', title: 'Favoris',
+                    links: [{ title: 'GitLab Interne', url: 'https://gitlab.exemple.fr' }]
+                },
+                {
+                    id: 'tm1', type: 'toolmap', title: 'Annuaire',
+                    categories: [{ name: 'BDD', tools: [{ name: 'PgAdmin', desc: 'Client SQL', tags: ['sql'], url: 'https://pg.exemple.fr' }] }]
+                }
+            ]
+        },
+        {
+            id: 'p2', name: 'Sprint', kind: 'kanban', blocks: [],
+            columns: [{ id: 'col1', name: 'En cours', cards: [{ id: 'card1', text: 'Migrer CyberChef', assignee: 'bob', labels: [] }] }]
+        },
+        {
+            id: 'p3', name: 'Agenda', kind: 'calendar', blocks: [],
+            events: [{ id: 'e1', date: '2026-06-15', title: 'Revue sécurité', location: 'Salle B' }]
+        },
+        {
+            id: 'p4', name: 'Architecture', kind: 'whiteboard', blocks: [],
+            shapes: [{ id: 's1', type: 'rect', x: 10, y: 10, w: 120, h: 60, text: 'Passerelle CyberChef' }]
+        }
+    ];
+
+    test('retrouve les liens des catégories migrées (sections), Kanban et tableau blanc', () => {
+        const hits = globalSearchIndex(pages, 'cyberchef');
+        const kinds = hits.map(h => h.kind);
+        assert.ok(kinds.includes('link'), 'lien dans category.sections');
+        assert.ok(kinds.includes('kanban-card'), 'carte Kanban');
+        assert.ok(kinds.includes('whiteboard-shape'), 'forme tableau blanc');
+    });
+
+    test('retrouve les signets, la cartographie et le calendrier', () => {
+        assert.equal(globalSearchIndex(pages, 'gitlab')[0].kind, 'link');
+        assert.equal(globalSearchIndex(pages, 'pgadmin')[0].title, 'PgAdmin');
+        assert.equal(globalSearchIndex(pages, 'salle b')[0].kind, 'calendar-event');
+    });
+
+    test('ignore une requête de moins de 2 caractères', () => {
+        assert.deepEqual(globalSearchIndex(pages, 'a'), []);
+    });
+});
+
+describe('exportWhiteboardSvg', () => {
+    test('produit un SVG autonome valide avec formes, connecteurs et échappement XSS', () => {
+        const page = {
+            shapes: [
+                { id: 's1', type: 'rect', x: 20, y: 20, w: 140, h: 80, text: '<Serveur & Web>' },
+                { id: 's2', type: 'ellipse', x: 260, y: 20, w: 120, h: 80, text: 'BDD' }
+            ],
+            connectors: [{ id: 'c1', from: 's1', to: 's2', color: '#3b82f6', arrowStyle: 'end' }]
+        };
+        const svg = exportWhiteboardSvg(page, { bg: '#0f172a', textColor: '#f8fafc' });
+        assert.ok(svg.startsWith('<?xml version="1.0"'));
+        assert.ok(svg.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
+        assert.ok(svg.includes('<ellipse '));
+        assert.ok(svg.includes('<line '));
+        assert.ok(svg.includes('&lt;Serveur &amp; Web&gt;'), 'le texte doit être échappé');
+        assert.ok(!svg.includes('<foreignObject'), 'pas de foreignObject pour compatibilité PNG canvas');
+    });
+});
+

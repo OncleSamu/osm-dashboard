@@ -2,7 +2,7 @@
 
 > Dashboard modulaire auto-hébergé. Fait partie de la suite OSM (port 3000). Voir `CONTEXTE-PROJET_OSM-DASHBOARD.md` pour les conventions de la suite.
 
-Tableau de bord modulaire, léger et auto-hébergé. 26 widgets rangés en 6 catégories, glisser-déposer libre sur un canvas, multi-pages, 16 thèmes, mode kiosque.
+Tableau de bord modulaire, léger et auto-hébergé. 31 widgets rangés en 7 catégories, glisser-déposer libre sur un canvas, multi-pages (Widgets, Kanban, Calendrier, Tableau blanc), 16 thèmes, mode kiosque avec rotation automatique, historique de versions et PWA installable.
 
 ---
 
@@ -202,18 +202,21 @@ mon-dash/
 
 ---
 
-## Les 26 widgets
+## Les 31 widgets
 
 La documentation détaillée (format du champ attendu, endpoint, cache, dépannage) est accessible depuis le bouton **Docs** de l'en-tête.
 
 **Plug & Play — aucune configuration**
-Lien Simple · Catégorie · Tableau Custom · Liste Custom · To-Do List · Post-it · Image · Iframe · Lecteur PDF · Lecteur Média (YouTube/Spotify) · **Échéances** · **Signets**
+Lien Simple · Catégorie · **Cartographie** (multi-tags) · Tableau Custom · Liste Custom · To-Do List · Post-it · Image · Iframe · Lecteur PDF · Lecteur Média (YouTube/Spotify) · **Échéances** · **Signets**
 
 **Supervision locale**
 SysInfo Hôte + sparklines (natif) · **Disques** (natif) · Docker (`dockerode`) · Supervision SNMP (`net-snmp`) · Moniteur Ping
 
 **Services externes** — tous proxifiés par le serveur, aucun appel depuis le navigateur
 Flux RSS (parseur maison) · Alertes CVE · GitHub · Horloge & Météo (Open-Meteo) · Domain Monitor (RDAP) · Public IP · **Uptime Kuma** · StatPing
+
+**Suite OSM** — indicateurs en direct via `/api/osm-summary` (jeton résolu côté serveur)
+OSM-ITAM · OSM-INCIDENT · OSM-GRC · OSM-BDC · OSM-INFRA
 
 ---
 

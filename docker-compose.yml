@@ -15,8 +15,8 @@ services:
       - SESSION_SECRET=${SESSION_SECRET:?Definis SESSION_SECRET dans un fichier .env}
       # Compte admin initial (créé au 1er démarrage seulement).
       # Génère le hash : docker compose run --rm osm-dashboard node server.js --hash "TonMotDePasse"
-      - DASHBOARD_USER=${DASHBOARD_USER:-admin}
-      - DASHBOARD_PASS_HASH=${DASHBOARD_PASS_HASH:?Genere le hash puis definis DASHBOARD_PASS_HASH dans .env}
+      - ADMIN_USER=${ADMIN_USER:-${DASHBOARD_USER:-admin}}
+      - ADMIN_PASS_HASH=${ADMIN_PASS_HASH:-${DASHBOARD_PASS_HASH:?Genere le hash puis definis ADMIN_PASS_HASH dans .env}}
 
       # --- Derrière un reverse proxy HTTPS (nginx, Traefik, Caddy) ---
       # - TRUST_PROXY=1

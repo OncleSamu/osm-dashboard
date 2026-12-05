@@ -3,8 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
     <title>OSM-Dashboard</title>
-    <link id="dynamic-favicon" rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22></text></svg>">
+    <link rel="manifest" href="manifest.json">
+    <link id="dynamic-favicon" rel="icon" href="icon.svg">
     <link rel="stylesheet" href="osm-theme.css">
     <link rel="stylesheet" href="style.css">
 </head>
@@ -16,7 +18,7 @@
         </div>
 
         <div class="search-container">
-            <input type="text" id="global-search" placeholder="Rechercher  ( / )" autocomplete="off">
+            <input type="text" id="global-search" placeholder="Rechercher ( / ou Ctrl+K )" autocomplete="off">
             <div id="search-results" class="search-results hidden"></div>
         </div>
 
@@ -53,9 +55,9 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
             </button>
 
-            <a href="/logout" class="hbtn icon quit" title="Se déconnecter" aria-label="Se déconnecter">
+            <button type="button" id="logout-btn" class="hbtn icon quit" title="Se déconnecter" aria-label="Se déconnecter">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-            </a>
+            </button>
         </div>
     </header>
 
@@ -72,6 +74,11 @@
     <div class="tabs-container" id="tabs-container"></div>
     <main class="canvas-container" id="canvas-container"></main>
 
+    <div id="kiosk-bar" class="kiosk-bar hidden">
+        <span id="kiosk-bar-label"></span>
+        <button type="button" id="kiosk-pause-btn" class="btn secondary small" title="Mettre en pause / reprendre (Espace)">Pause</button>
+        <div class="kiosk-progress"><div id="kiosk-progress-fill"></div></div>
+    </div>
     <button id="kiosk-exit" class="kiosk-exit" title="Quitter le kiosque (Échap)">✕</button>
 
 
@@ -97,137 +104,136 @@
                     <section class="pane active" data-pane="general">
                         <header class="pane-head">
                             <h3>Général</h3>
-                            <p>Le titre de ton dashboard et ce qu'affiche l'onglet du navigateur.</p>
+                            <p>Le titre de ton dashboard, l'onglet du navigateur et la rotation en mode kiosque.</p>
                         </header>
                         <div class="add-form-spaced">
-                    <input type="text" id="config-title" placeholder="Titre principal (ex: Mon Super Dashboard)">
-                    <input type="text" id="config-desc" placeholder="Sous-titre">
-                    <div class="form-group-inline">
-                        <input type="text" id="config-favicon" placeholder="Logo (emoji ou URL)" maxlength="200">
-                        <input type="text" id="config-tab-title" placeholder="Nom de l'onglet">
-                    </div>
-                </div>
-            
+                            <input type="text" id="config-title" placeholder="Titre principal (ex: Mon Super Dashboard)">
+                            <input type="text" id="config-desc" placeholder="Sous-titre">
+                            <div class="form-group-inline">
+                                <input type="text" id="config-favicon" placeholder="Logo (emoji ou URL)" maxlength="200">
+                                <input type="text" id="config-tab-title" placeholder="Nom de l'onglet">
+                            </div>
+                            <div class="form-group-inline">
+                                <label class="inline-setting-label" for="config-kiosk-rotate">Rotation kiosque (secondes, 0 = désactivée)</label>
+                                <input type="number" id="config-kiosk-rotate" min="0" max="3600" step="5" value="0" style="max-width:120px">
+                            </div>
+                        </div>
                     </section>
 
                     <section class="pane" data-pane="theme">
                         <header class="pane-head">
                             <h3>Apparence</h3>
-                            <p>Tout est prévisualisé en direct. « Annuler » restaure le thème enregistré.</p>
+                            <p>Clique sur un thème pour l'essayer — tout est prévisualisé en direct, « Annuler » restaure le thème enregistré.</p>
                         </header>
-                        <p class="subtitle">Clique sur un thème pour l'essayer — tout est prévisualisé en direct, « Annuler » restaure l'ancien.</p>
 
-                <!-- Galerie générée par app.js depuis la liste THEMES -->
-                <div class="theme-gallery" id="theme-gallery"></div>
+                        <!-- Galerie générée par app.js depuis la liste THEMES -->
+                        <div class="theme-gallery" id="theme-gallery"></div>
 
-                <div class="theme-editor">
-                    <label>Fond <input type="color" id="theme-bg"></label>
-                    <label>Cartes <input type="color" id="theme-card"></label>
-                    <label>Texte <input type="color" id="theme-text"></label>
-                    <label>Accent <input type="color" id="theme-primary"></label>
-                    <label>Texte 2<sup>nd</sup> <input type="color" id="theme-muted"></label>
-                </div>
+                        <div class="theme-editor">
+                            <label>Fond <input type="color" id="theme-bg"></label>
+                            <label>Cartes <input type="color" id="theme-card"></label>
+                            <label>Texte <input type="color" id="theme-text"></label>
+                            <label>Accent <input type="color" id="theme-primary"></label>
+                            <label>Texte 2<sup>nd</sup> <input type="color" id="theme-muted"></label>
+                        </div>
 
-                <div class="theme-extras">
-                    <label>Police
-                        <select id="theme-font"></select>
-                    </label>
-                    <label>Taille des titres
-                        <select id="theme-titlesize">
-                            <option value="16">Petite</option>
-                            <option value="20">Normale</option>
-                            <option value="24">Grande</option>
-                            <option value="28">Très grande</option>
-                        </select>
-                    </label>
-                    <label>Coins arrondis
-                        <input type="range" id="theme-radius" min="0" max="24" step="2">
-                    </label>
-                    <label>Ombres
-                        <select id="theme-shadow">
-                            <option value="none">Aucune</option>
-                            <option value="subtle">Légères</option>
-                            <option value="normal">Normales</option>
-                            <option value="strong">Marquées</option>
-                        </select>
-                    </label>
-                    <label>Fond du canvas
-                        <select id="theme-canvas">
-                            <option value="dots">Points</option>
-                            <option value="grid">Grille</option>
-                            <option value="none">Uni</option>
-                        </select>
-                    </label>
-                </div>
-            
+                        <div class="theme-extras">
+                            <label>Police
+                                <select id="theme-font"></select>
+                            </label>
+                            <label>Taille des titres
+                                <select id="theme-titlesize">
+                                    <option value="16">Petite</option>
+                                    <option value="20">Normale</option>
+                                    <option value="24">Grande</option>
+                                    <option value="28">Très grande</option>
+                                </select>
+                            </label>
+                            <label>Coins arrondis
+                                <input type="range" id="theme-radius" min="0" max="24" step="2">
+                            </label>
+                            <label>Ombres
+                                <select id="theme-shadow">
+                                    <option value="none">Aucune</option>
+                                    <option value="subtle">Légères</option>
+                                    <option value="normal">Normales</option>
+                                    <option value="strong">Marquées</option>
+                                </select>
+                            </label>
+                            <label>Fond du canvas
+                                <select id="theme-canvas">
+                                    <option value="dots">Points</option>
+                                    <option value="grid">Grille</option>
+                                    <option value="none">Uni</option>
+                                </select>
+                            </label>
+                        </div>
                     </section>
 
                     <section class="pane" data-pane="widgets">
                         <header class="pane-head">
                             <h3>Ajouter un widget</h3>
-                            <p>26 widgets, rangés en 6 catégories.</p>
+                            <p>31 widgets, rangés en 7 catégories.</p>
                         </header>
                         <!-- Store généré par app.js depuis CATALOG : une seule source de vérité -->
-                <div class="store-toolbar">
-                    <input type="text" id="widget-filter" placeholder="Filtrer les widgets..." autocomplete="off">
-                    <div class="store-cats" id="store-cats"></div>
-                </div>
-                <div id="widget-store"></div>
-                <p class="store-selected">Sélectionné : <strong id="store-selected">Lien Simple</strong></p>
+                        <div class="store-toolbar">
+                            <input type="text" id="widget-filter" placeholder="Filtrer les widgets..." autocomplete="off">
+                            <div class="store-cats" id="store-cats"></div>
+                        </div>
+                        <div id="widget-store"></div>
+                        <p class="store-selected">Sélectionné : <strong id="store-selected">Lien Simple</strong></p>
 
-                <form id="add-block-form" class="add-form-spaced">
-                    <div class="form-group-inline">
-                        <input type="text" id="new-icon" placeholder="Emoji" maxlength="4">
-                        <input type="text" id="new-title" placeholder="Titre du bloc" required>
-                    </div>
-                    <input type="text" id="new-desc" placeholder="Description courte (optionnel)">
-                    <input type="text" id="new-url" placeholder="URL ou paramètre..." required>
-                    <div class="form-actions">
-                        <button type="submit" class="btn primary">Ajouter au Canva</button>
-                    </div>
-                </form>
-            
+                        <form id="add-block-form" class="add-form-spaced">
+                            <div class="form-group-inline">
+                                <input type="text" id="new-icon" placeholder="Emoji" maxlength="4">
+                                <input type="text" id="new-title" placeholder="Titre du bloc" required>
+                            </div>
+                            <input type="text" id="new-desc" placeholder="Description courte (optionnel)">
+                            <input type="text" id="new-url" placeholder="URL ou paramètre..." required>
+                            <div class="form-actions">
+                                <button type="submit" class="btn primary">Ajouter au canvas</button>
+                            </div>
+                        </form>
                     </section>
 
                     <section class="pane" data-pane="alerts">
                         <header class="pane-head">
                             <h3>Alertes</h3>
-                            <p>Elles se basent sur les widgets déjà posés : rien à déclarer deux fois.</p>
+                            <p>Elles se basent sur les widgets déjà posés et les tableaux Kanban : rien à déclarer deux fois.</p>
                         </header>
-                        <p class="subtitle">Les alertes se basent sur les widgets déjà posés : pas de configuration en double.</p>
 
-                <label class="switch-row master">
-                    <input type="checkbox" id="alerts-enabled">
-                    <span><strong>Activer les alertes</strong></span>
-                </label>
-
-                <div id="alerts-config">
-                    <h4 class="sub-head">Quelles alertes ?</h4>
-                    <!-- Généré par app.js depuis les règles renvoyées par le serveur -->
-                    <div class="rules-grid" id="rules-grid"></div>
-
-                    <h4 class="sub-head">Comment être prévenu ?</h4>
-                    <div class="channels">
-                        <label class="switch-row">
-                            <input type="checkbox" id="notify-banner" checked>
-                            <span><strong>Bannière</strong> en haut du dashboard <small class="muted">— toujours visible, sans rien installer</small></span>
-                        </label>
-                        <label class="switch-row">
-                            <input type="checkbox" id="notify-browser">
-                            <span><strong>Notifications du navigateur</strong> <small class="muted">— même quand l'onglet est en arrière-plan (demande une autorisation)</small></span>
-                        </label>
-                        <label class="switch-row">
-                            <input type="checkbox" id="notify-webhook">
-                            <span><strong>Webhook</strong> <small class="muted">— Discord, Slack, ntfy, Gotify… le serveur envoie même si aucun onglet n'est ouvert</small></span>
+                        <label class="switch-row master">
+                            <input type="checkbox" id="alerts-enabled">
+                            <span><strong>Activer les alertes</strong></span>
                         </label>
 
-                        <div id="webhook-row" class="webhook-row hidden">
-                            <input type="text" id="webhook-url" placeholder="https://discord.com/api/webhooks/...">
-                            <button type="button" class="btn secondary small" id="webhook-test">Tester</button>
+                        <div id="alerts-config">
+                            <h4 class="sub-head">Quelles alertes ?</h4>
+                            <!-- Généré par app.js depuis les règles renvoyées par le serveur -->
+                            <div class="rules-grid" id="rules-grid"></div>
+
+                            <h4 class="sub-head">Comment être prévenu ?</h4>
+                            <div class="channels">
+                                <label class="switch-row">
+                                    <input type="checkbox" id="notify-banner" checked>
+                                    <span><strong>Bannière</strong> en haut du dashboard <small class="muted">— toujours visible, sans rien installer</small></span>
+                                </label>
+                                <label class="switch-row">
+                                    <input type="checkbox" id="notify-browser">
+                                    <span><strong>Notifications du navigateur</strong> <small class="muted">— même quand l'onglet est en arrière-plan (demande une autorisation)</small></span>
+                                </label>
+                                <label class="switch-row">
+                                    <input type="checkbox" id="notify-webhook">
+                                    <span><strong>Webhook</strong> <small class="muted">— Discord, Slack, ntfy, Gotify… le serveur envoie même si aucun onglet n'est ouvert</small></span>
+                                </label>
+
+                                <div id="webhook-row" class="webhook-row hidden">
+                                    <input type="text" id="webhook-url" placeholder="https://discord.com/api/webhooks/...">
+                                    <button type="button" class="btn secondary small" id="webhook-test">Tester</button>
+                                    <button type="button" class="btn danger small hidden" id="webhook-clear" title="Effacer le webhook enregistré">Effacer</button>
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                </div>
-            
                     </section>
 
                     <section class="pane" data-pane="account">
@@ -273,21 +279,33 @@
                             </select>
                             <button type="button" class="btn primary" id="nu-create">Créer</button>
                         </div>
+
+                        <div id="users-trash-section" class="users-trash-section hidden">
+                            <h4 class="sub-head">Corbeille des comptes</h4>
+                            <div id="users-trash-list" class="users-list"></div>
+                        </div>
+
                         <p class="muted">Les widgets système (Docker, SysInfo, SNMP, Disques) exposent tes conteneurs, ton nom d'hôte et ton OS. Ils sont <b>fermés aux lecteurs par défaut</b> — ouvre-les au cas par cas avec la case « Système ».</p>
                     </section>
 
                     <section class="pane" data-pane="backup">
                         <header class="pane-head">
                             <h3>Sauvegarde</h3>
-                            <p>Toute ta configuration tient dans un fichier JSON.</p>
+                            <p>Toute ta configuration tient dans un fichier JSON et est archivée automatiquement côté serveur.</p>
                         </header>
                         <div class="backup-actions">
                             <button class="btn secondary" id="export-btn">Exporter la configuration</button>
                             <button class="btn secondary" id="import-btn">Importer un fichier</button>
+                            <button class="btn primary" id="backup-now-btn">Créer un instantané</button>
                             <a class="btn secondary" href="docs.html" target="_blank">Documentation des widgets</a>
                             <input type="file" id="import-file" hidden accept=".json,application/json">
                         </div>
-                        <p class="muted">À l'import, la structure est vérifiée par le serveur : un fichier invalide est refusé sans écraser ta configuration.</p>
+                        <p class="muted">À l'import, la structure est vérifiée par le serveur et une sauvegarde automatique est créée avant d'écraser ta configuration.</p>
+
+                        <div id="backups-section" class="backups-section">
+                            <h4 class="sub-head">Historique des versions</h4>
+                            <div id="backups-list" class="backups-list"></div>
+                        </div>
                     </section>
 
                 </div>
@@ -313,6 +331,10 @@
                 <input type="text" id="eb-desc" placeholder="Description courte (optionnel)">
                 <input type="text" id="eb-url" placeholder="URL ou paramètre">
                 <input type="password" id="eb-token" placeholder="Jeton de lecture (widgets Suite OSM, optionnel)" autocomplete="off" style="display:none">
+                <label id="eb-token-clear-row" class="switch-row hidden">
+                    <input type="checkbox" id="eb-token-clear">
+                    <span>Supprimer le jeton enregistré</span>
+                </label>
             </div>
             <div class="mini-modal-actions">
                 <button class="btn secondary" id="eb-cancel">Annuler</button>
@@ -409,6 +431,22 @@
             </div>
             <div class="mini-modal-actions">
                 <button class="btn primary" id="cm-close">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Boîte de dialogue générique (remplace prompt() et confirm() natifs) -->
+    <div id="dialog-modal" class="modal hidden">
+        <div class="mini-modal">
+            <h3 id="dialog-title">Confirmation</h3>
+            <p id="dialog-msg" class="muted"></p>
+            <div class="add-form-spaced">
+                <input type="text" id="dialog-input" class="hidden" autocomplete="off">
+                <input type="text" id="dialog-input2" class="hidden" autocomplete="off">
+            </div>
+            <div class="mini-modal-actions">
+                <button type="button" class="btn secondary" id="dialog-cancel">Annuler</button>
+                <button type="button" class="btn primary" id="dialog-ok">Valider</button>
             </div>
         </div>
     </div>

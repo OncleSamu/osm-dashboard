@@ -53,9 +53,13 @@ describe('assertSafeUrl', () => {
         }
     });
 
-    test('refuse une IP interne littérale', async () => {
+    test('refuse une IP interne littérale (IPv4 et IPv6 avec crochets)', async () => {
         await assert.rejects(() => guard.assertSafeUrl('http://192.168.1.1/'), /interne/i);
         await assert.rejects(() => guard.assertSafeUrl('http://169.254.169.254/'), /interne/i);
+        await assert.rejects(() => guard.assertSafeUrl('http://[::1]:3000/'), /interne/i);
+        await assert.rejects(() => guard.assertSafeUrl('http://[::ffff:127.0.0.1]/'), /interne/i);
+        await assert.rejects(() => guard.assertSafeUrl('http://[::ffff:169.254.169.254]/'), /interne/i);
+        await assert.rejects(() => guard.assertSafeUrl('http://[fe80::1]/'), /interne/i);
     });
 
     test('refuse localhost et les TLD internes', async () => {

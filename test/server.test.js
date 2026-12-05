@@ -111,9 +111,22 @@ describe('Sessions persistantes', () => {
         assert.ok(fs.existsSync(path.join(workdir, 'sessions.json')), 'sessions.json doit exister');
     });
 
-    test('le logout invalide la session', async () => {
+    test('GET /logout est refusé (405) et ne détruit pas la session', async () => {
         const { cookie } = await login();
-        await fetch(`${BASE}/logout`, { headers: { cookie }, redirect: 'manual' });
+        const r = await fetch(`${BASE}/logout`, { headers: { cookie }, redirect: 'manual' });
+        assert.equal(r.status, 405);
+        const still = await fetch(`${BASE}/api/config`, { headers: { cookie } });
+        assert.equal(still.status, 200, 'la session doit rester active après un GET /logout');
+    });
+
+    test('POST /logout avec CSRF invalide la session', async () => {
+        const { cookie, csrf } = await login();
+        const r = await fetch(`${BASE}/logout`, {
+            method: 'POST',
+            headers: { cookie, 'X-CSRF-Token': csrf, Accept: 'application/json' },
+            redirect: 'manual'
+        });
+        assert.equal(r.status, 200);
 
         const res = await fetch(`${BASE}/api/config`, { headers: { cookie } });
         assert.equal(res.status, 401);
@@ -130,14 +143,14 @@ describe('Fichiers sensibles non exposés', () => {
 
     test('les fichiers publics sont servis', async () => {
         const { cookie } = await login();
-        for (const f of ['/app.js', '/osm-core.js', '/style.css', '/docs.html']) {
+        for (const f of ['/app.js', '/osm-core.js', '/style.css', '/docs.html', '/manifest.json', '/icon.svg']) {
             const res = await fetch(BASE + f, { headers: { cookie } });
             assert.equal(res.status, 200, `${f} doit être servi`);
         }
     });
 });
 
-describe('API config', () => {
+describe('API config, secrets, concurrence et sauvegardes', () => {
     test('refuse une config malformée (400)', async () => {
         const { cookie, csrf } = await login();
         const res = await fetch(`${BASE}/api/config`, {
@@ -158,9 +171,12 @@ describe('API config', () => {
             body: JSON.stringify(cfg)
         });
         assert.equal(post.status, 200);
+        const postBody = await post.json();
+        assert.ok(Number.isInteger(postBody.rev) && postBody.rev >= 1);
 
         const got = await (await fetch(`${BASE}/api/config`, { headers: { cookie } })).json();
         assert.equal(got.meta.title, 'T');
+        assert.equal(got._rev, postBody.rev);
     });
 
     test('refuse une écriture sans jeton CSRF (S3, 403)', async () => {
@@ -171,6 +187,81 @@ describe('API config', () => {
             body: JSON.stringify({ meta: {}, theme: {}, pages: [{ id: 'p', name: 'A', blocks: [] }] })
         });
         assert.equal(res.status, 403, 'sans X-CSRF-Token, l\'écriture est refusée');
+    });
+
+    test('masque token et webhookUrl dans GET /api/config tout en les préservant à l\'écriture', async () => {
+        const { cookie, csrf } = await login();
+        const cfg = {
+            meta: { title: 'Sec' },
+            theme: {},
+            alerts: { enabled: true, notifyWebhook: true, webhookUrl: 'https://discord.com/api/webhooks/secret' },
+            pages: [{ id: 'p1', name: 'A', blocks: [{ id: 'osm1', type: 'osm-itam', tool: 'itam', token: 'tok-secret-123' }] }]
+        };
+        const p1 = await fetch(`${BASE}/api/config`, {
+            method: 'POST',
+            headers: { cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: JSON.stringify(cfg)
+        });
+        assert.equal(p1.status, 200);
+
+        const got = await (await fetch(`${BASE}/api/config`, { headers: { cookie } })).json();
+        assert.equal(got.alerts.webhookUrl, '', 'webhookUrl ne doit jamais être exposé');
+        assert.equal(got.alerts.hasWebhook, true);
+        assert.equal(got.pages[0].blocks[0].token, undefined, 'token ne doit jamais être exposé');
+        assert.equal(got.pages[0].blocks[0].hasToken, true);
+
+        // Réécriture sans renvoyer le secret : le serveur doit le préserver sur disque.
+        const p2 = await fetch(`${BASE}/api/config`, {
+            method: 'POST',
+            headers: { cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: JSON.stringify(got)
+        });
+        assert.equal(p2.status, 200);
+        const onDisk = JSON.parse(fs.readFileSync(path.join(workdir, 'config.json'), 'utf8'));
+        assert.equal(onDisk.alerts.webhookUrl, 'https://discord.com/api/webhooks/secret');
+        assert.equal(onDisk.pages[0].blocks[0].token, 'tok-secret-123');
+    });
+
+    test('rejette une écriture concurrente avec _rev périmé (409 Conflict)', async () => {
+        const { cookie, csrf } = await login();
+        const got = await (await fetch(`${BASE}/api/config`, { headers: { cookie } })).json();
+        const staleRev = Math.max(0, (got._rev || 1) - 1);
+
+        const res = await fetch(`${BASE}/api/config`, {
+            method: 'POST',
+            headers: { cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: JSON.stringify(Object.assign({}, got, { _rev: staleRev }))
+        });
+        assert.equal(res.status, 409);
+    });
+
+    test('sauvegarde manuelle, listage et restauration de version (/api/backups)', async () => {
+        const { cookie, csrf } = await login();
+        const snap = await fetch(`${BASE}/api/backups`, {
+            method: 'POST',
+            headers: { cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: JSON.stringify({ reason: 'test-unitaire' })
+        });
+        assert.equal(snap.status, 200);
+        const { file } = await snap.json();
+        assert.match(file, /^backup-.*\.json$/);
+
+        const list = await (await fetch(`${BASE}/api/backups`, { headers: { cookie } })).json();
+        assert.ok(list.backups.some(b => b.file === file));
+
+        // Refus de traversée de chemin
+        const bad = await fetch(`${BASE}/api/backups/..%2Fusers.json/restore`, {
+            method: 'POST',
+            headers: { cookie, 'X-CSRF-Token': csrf }
+        });
+        assert.equal(bad.status, 400);
+
+        // Restauration légitime
+        const restored = await fetch(`${BASE}/api/backups/${encodeURIComponent(file)}/restore`, {
+            method: 'POST',
+            headers: { cookie, 'X-CSRF-Token': csrf }
+        });
+        assert.equal(restored.status, 200);
     });
 });
 

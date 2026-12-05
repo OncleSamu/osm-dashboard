@@ -228,3 +228,54 @@ describe('Robustesse et tri', () => {
         assert.equal(a1[0].key, a2[0].key);
     });
 });
+
+describe('Suite OSM', () => {
+    test('signale un outil Suite OSM injoignable (crit)', async () => {
+        const cfg = cfgWith([{ id: 'o1', type: 'osm-incident', tool: 'incident', title: 'OSM-INCIDENT' }]);
+        const a = await evaluateAlerts(cfg, {
+            osm: async () => ({ ok: false, status: 'down', error: 'Connexion refusée', metrics: [] })
+        }, NOW);
+        assert.equal(a.length, 1);
+        assert.equal(a[0].rule, 'osm');
+        assert.equal(a[0].severity, 'crit');
+    });
+
+    test('signale une métrique critique remontée par un outil OSM', async () => {
+        const cfg = cfgWith([{ id: 'o2', type: 'osm-itam', tool: 'itam', title: 'OSM-ITAM' }]);
+        const a = await evaluateAlerts(cfg, {
+            osm: async () => ({
+                ok: true, status: 'ok',
+                metrics: [
+                    { label: 'Actifs', value: 42, level: 'info' },
+                    { label: 'Garanties expirées', value: 5, level: 'crit' }
+                ]
+            })
+        }, NOW);
+        assert.equal(a.length, 1);
+        assert.equal(a[0].severity, 'crit');
+        assert.match(a[0].title, /Garanties expirées/);
+    });
+});
+
+describe('Échéances Kanban', () => {
+    test('alerte sur les cartes en retard ou proches de l\'échéance', async () => {
+        const cfg = {
+            pages: [{
+                id: 'kb1', name: 'Sprint', kind: 'kanban', blocks: [],
+                columns: [{
+                    id: 'c1', name: 'En cours', cards: [
+                        { id: 'k1', text: 'Patch serveur', dueDate: inDays(-1).slice(0, 10), assignee: 'bob' },
+                        { id: 'k2', text: 'Audit', dueDate: inDays(2).slice(0, 10) },
+                        { id: 'k3', text: 'Lointain', dueDate: inDays(20).slice(0, 10) }
+                    ]
+                }]
+            }]
+        };
+        const a = await evaluateAlerts(cfg, {}, NOW);
+        assert.equal(a.length, 2);
+        assert.equal(a[0].rule, 'kanban');
+        assert.equal(a[0].severity, 'crit');
+        assert.match(a[0].detail, /@bob/);
+        assert.equal(a[1].severity, 'warn');
+    });
+});

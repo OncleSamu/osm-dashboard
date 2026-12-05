@@ -544,16 +544,303 @@ function pathBBox(points) {
     return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
+/* ---------- Cartographie : facettes multi-tags ---------- */
+
+/** Liste triée des tags uniques présents dans tout l'annuaire d'un bloc. */
+function collectAllTags(categories) {
+    const counts = new Map();
+    (categories || []).forEach(cat => {
+        (cat.tools || []).forEach(tool => {
+            (tool.tags || []).forEach(t => {
+                const key = String(t || '').trim();
+                if (!key) return;
+                const low = key.toLowerCase();
+                if (!counts.has(low)) counts.set(low, { tag: key, count: 0 });
+                counts.get(low).count++;
+            });
+        });
+    });
+    return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'fr'));
+}
+
+/**
+ * Filtre l'annuaire par combinaison de tags (ET logique) et recherche textuelle optionnelle.
+ * @param {Array} categories
+ * @param {string} query
+ * @param {string[]|Set<string>} activeTags
+ * @returns {Array<{cat: string, tool: object, ci: number, ti: number}>}
+ */
+function filterToolsMultiTag(categories, query, activeTags) {
+    const q = String(query || '').trim().toLowerCase();
+    const tags = [...(activeTags || [])].map(t => String(t).trim().toLowerCase()).filter(Boolean);
+    if (!q && !tags.length) return [];
+
+    const out = [];
+    (categories || []).forEach((cat, ci) => {
+        const catMatch = q ? (cat.name || '').toLowerCase().includes(q) : false;
+        (cat.tools || []).forEach((tool, ti) => {
+            const toolTags = (tool.tags || []).map(t => String(t).toLowerCase());
+            if (tags.length && !tags.every(req => toolTags.includes(req))) return;
+            if (q) {
+                const hit = catMatch
+                    || (tool.name || '').toLowerCase().includes(q)
+                    || (tool.desc || '').toLowerCase().includes(q)
+                    || (tool.cmd || '').toLowerCase().includes(q)
+                    || toolTags.some(t => t.includes(q));
+                if (!hit) return;
+            }
+            out.push({ cat: cat.name, tool, ci, ti });
+        });
+    });
+    return out;
+}
+
+/* ---------- Recherche globale unifiée ---------- */
+
+/**
+ * Cherche dans toutes les pages : blocs canvas, liens de catégories (sections),
+ * signets, cartographie, cartes Kanban, événements calendrier et formes tableau blanc.
+ */
+function globalSearchIndex(pages, query, limit = 25) {
+    const q = String(query || '').trim().toLowerCase();
+    if (q.length < 2) return [];
+    const out = [];
+    const push = (item) => { if (out.length < limit) out.push(item); };
+
+    (pages || []).forEach(page => {
+        if (out.length >= limit) return;
+        const pageId = page.id, pageName = page.name || '';
+
+        if (pageName.toLowerCase().includes(q)) {
+            push({ kind: 'page', title: pageName, sub: 'Page', url: '', pageId, pageName });
+        }
+
+        // Blocs canvas (liens, catégories migrées, signets, cartographie…)
+        (page.blocks || []).forEach(b => {
+            if (out.length >= limit) return;
+            const bTitle = b.title || '';
+            const bDesc = b.desc || '';
+            const bUrl = b.url || '';
+            const isExtLink = b.type === 'link' || (typeof b.type === 'string' && b.type.startsWith('osm-'));
+
+            if (bTitle.toLowerCase().includes(q) || bDesc.toLowerCase().includes(q)
+                || (isExtLink && bUrl.toLowerCase().includes(q))) {
+                push({
+                    kind: isExtLink && bUrl ? 'link' : 'block',
+                    title: bTitle || bUrl || '(bloc)',
+                    sub: bDesc || '',
+                    url: isExtLink ? bUrl : '',
+                    pageId, pageName, blockId: b.id
+                });
+            }
+
+            if (b.type === 'category') {
+                const secs = Array.isArray(b.sections) ? b.sections : (Array.isArray(b.children) ? [{ name: '', links: b.children }] : []);
+                secs.forEach(sec => {
+                    (sec.links || []).forEach(l => {
+                        if (out.length >= limit) return;
+                        if ((l.title || '').toLowerCase().includes(q)
+                            || (l.desc || '').toLowerCase().includes(q)
+                            || (l.url || '').toLowerCase().includes(q)) {
+                            push({
+                                kind: 'link',
+                                title: l.title || l.url,
+                                sub: bTitle ? `${bTitle}${sec.name ? ' / ' + sec.name : ''}` : (sec.name || ''),
+                                url: l.url || '',
+                                pageId, pageName, blockId: b.id
+                            });
+                        }
+                    });
+                });
+            } else if (b.type === 'bookmarks') {
+                (b.links || []).forEach(l => {
+                    if (out.length >= limit) return;
+                    if ((l.title || '').toLowerCase().includes(q) || (l.url || '').toLowerCase().includes(q)) {
+                        push({ kind: 'link', title: l.title || l.url, sub: bTitle || 'Signets', url: l.url || '', pageId, pageName, blockId: b.id });
+                    }
+                });
+            } else if (b.type === 'toolmap') {
+                (b.categories || []).forEach(cat => {
+                    (cat.tools || []).forEach(tool => {
+                        if (out.length >= limit) return;
+                        const hit = (tool.name || '').toLowerCase().includes(q)
+                            || (tool.desc || '').toLowerCase().includes(q)
+                            || (tool.cmd || '').toLowerCase().includes(q)
+                            || (tool.tags || []).some(t => String(t).toLowerCase().includes(q));
+                        if (hit) {
+                            push({
+                                kind: tool.url ? 'link' : 'block',
+                                title: tool.name || '(outil)',
+                                sub: `${bTitle || 'Cartographie'} · ${cat.name || ''}`.trim(),
+                                url: tool.url || '',
+                                pageId, pageName, blockId: b.id
+                            });
+                        }
+                    });
+                });
+            }
+        });
+
+        // Page Kanban : cartes
+        if (page.kind === 'kanban' && Array.isArray(page.columns)) {
+            page.columns.forEach(col => {
+                (col.cards || []).forEach(card => {
+                    if (out.length >= limit) return;
+                    const hit = (card.text || '').toLowerCase().includes(q)
+                        || (card.description || '').toLowerCase().includes(q)
+                        || (card.assignee || '').toLowerCase().includes(q)
+                        || (card.labels || []).some(l => (l.name || '').toLowerCase().includes(q));
+                    if (hit) {
+                        push({
+                            kind: 'kanban-card',
+                            title: card.text || '(carte sans titre)',
+                            sub: `Kanban · ${col.name || ''}${card.assignee ? ' · @' + card.assignee : ''}`,
+                            url: '', pageId, pageName, cardId: card.id
+                        });
+                    }
+                });
+            });
+        }
+
+        // Page Calendrier : événements
+        if (page.kind === 'calendar' && Array.isArray(page.events)) {
+            page.events.forEach(ev => {
+                if (out.length >= limit) return;
+                const hit = (ev.title || '').toLowerCase().includes(q)
+                    || (ev.location || '').toLowerCase().includes(q)
+                    || (ev.address || '').toLowerCase().includes(q);
+                if (hit) {
+                    push({
+                        kind: 'calendar-event',
+                        title: ev.title || '(événement)',
+                        sub: `${ev.date || ''}${ev.time ? ' ' + ev.time : ''}${ev.location ? ' · ' + ev.location : ''}`.trim(),
+                        url: '', pageId, pageName, date: ev.date
+                    });
+                }
+            });
+        }
+
+        // Page Tableau blanc : formes textuelles
+        if (page.kind === 'whiteboard' && Array.isArray(page.shapes)) {
+            page.shapes.forEach(s => {
+                if (out.length >= limit) return;
+                if (s.text && s.text.toLowerCase().includes(q)) {
+                    push({
+                        kind: 'whiteboard-shape',
+                        title: s.text.split('\n')[0].slice(0, 60),
+                        sub: 'Tableau blanc',
+                        url: '', pageId, pageName, shapeId: s.id
+                    });
+                }
+            });
+        }
+    });
+
+    return out;
+}
+
+/* ---------- Tableau blanc : export SVG autonome ---------- */
+
+/**
+ * Construit un document SVG autonome (sans <foreignObject>) exportable en .svg
+ * ou rasterisable en PNG sur un <canvas>.
+ */
+function exportWhiteboardSvg(page, opts = {}) {
+    const shapes = Array.isArray(page?.shapes) ? page.shapes : [];
+    const connectors = Array.isArray(page?.connectors) ? page.connectors : [];
+    const bg = opts.bg || '#0f172a';
+    const textColorDefault = opts.textColor || '#f8fafc';
+    const fontStacks = {
+        sans: 'Arial, Helvetica, sans-serif',
+        serif: 'Georgia, "Times New Roman", serif',
+        mono: '"Courier New", monospace'
+    };
+
+    let maxX = 800, maxY = 500;
+    shapes.forEach(s => {
+        maxX = Math.max(maxX, (s.x || 0) + (s.w || 160) + 40);
+        maxY = Math.max(maxY, (s.y || 0) + (s.h || 100) + 40);
+    });
+    const W = Math.ceil(maxX), H = Math.ceil(maxY);
+
+    const byId = new Map(shapes.map(s => [s.id, s]));
+    const defs = connectors.map(c => {
+        const col = esc(c.color || '#94a3b8');
+        const id = esc(c.id);
+        return `<marker id="arr-end-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="${col}"/></marker>`;
+    }).join('');
+
+    const connSvg = connectors.map(c => {
+        const a = byId.get(c.from), b = byId.get(c.to);
+        if (!a || !b) return '';
+        const p = connectorPoints(a, b);
+        const col = esc(c.color || '#94a3b8');
+        const w = c.width || 2;
+        const dash = c.dash ? ' stroke-dasharray="6 4"' : '';
+        const arrow = c.arrowStyle || 'end';
+        const mEnd = (arrow === 'end' || arrow === 'both') ? ` marker-end="url(#arr-end-${esc(c.id)})"` : '';
+        const mStart = arrow === 'both' ? ` marker-start="url(#arr-end-${esc(c.id)})"` : '';
+        return `<line x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" stroke="${col}" stroke-width="${w}"${dash}${mStart}${mEnd}/>`;
+    }).join('');
+
+    const shapesSvg = shapes.map(s => {
+        const sw = s.strokeWidth ?? 2;
+        const fill = esc(s.fill || (s.type === 'text' ? 'none' : s.type === 'note' ? '#fef08a' : '#1e293b'));
+        const stroke = esc(s.stroke || (s.type === 'text' || s.type === 'note' ? 'none' : '#94a3b8'));
+        let geom = '';
+        if (s.type === 'ellipse') {
+            geom = `<ellipse cx="${s.x + s.w / 2}" cy="${s.y + s.h / 2}" rx="${s.w / 2}" ry="${s.h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+        } else if (SHAPE_POINTS[s.type]) {
+            geom = `<polygon points="${SHAPE_POINTS[s.type](s)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+        } else if (s.type === 'path' && Array.isArray(s.points) && s.points.length) {
+            const d = s.points.map((pt, i) => `${i ? 'L' : 'M'}${pt.x} ${pt.y}`).join(' ');
+            geom = `<path d="${d}" fill="none" stroke="${esc(s.stroke || '#3b82f6')}" stroke-width="${sw || 2}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        } else if (s.type !== 'text') {
+            geom = `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${s.type === 'note' ? 6 : 8}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+        }
+
+        let txt = '';
+        if (s.type !== 'path' && s.text) {
+            const halign = s.textAlign || ((s.type === 'note' || s.type === 'text') ? 'left' : 'center');
+            const valign = s.textValign || ((s.type === 'note' || s.type === 'text') ? 'top' : 'middle');
+            const anchor = halign === 'left' ? 'start' : halign === 'right' ? 'end' : 'middle';
+            const tx = halign === 'left' ? s.x + 10 : halign === 'right' ? s.x + s.w - 10 : s.x + s.w / 2;
+            const fs = s.fontSize || 14;
+            const lh = Math.round(fs * 1.3);
+            const lines = String(s.text).split('\n');
+            const totalH = lines.length * lh;
+            let startY = s.y + 10 + fs;
+            if (valign === 'middle') startY = s.y + (s.h - totalH) / 2 + fs;
+            else if (valign === 'bottom') startY = s.y + s.h - 10 - totalH + fs;
+            const fCol = esc(s.fontColor || (s.type === 'note' ? '#1e293b' : textColorDefault));
+            const fFam = esc(fontStacks[s.fontFamily] || 'system-ui, sans-serif');
+            const fWeight = s.fontBold ? 'bold' : 'normal';
+            txt = `<text x="${tx}" y="${startY}" text-anchor="${anchor}" fill="${fCol}" font-family="${fFam}" font-size="${fs}" font-weight="${fWeight}">`
+                + lines.map((line, i) => `<tspan x="${tx}" dy="${i === 0 ? 0 : lh}">${esc(line)}</tspan>`).join('')
+                + `</text>`;
+        }
+        return geom + txt;
+    }).join('');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>\n`
+        + `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
+        + `<defs>${defs}</defs>`
+        + `<rect width="${W}" height="${H}" fill="${esc(bg)}"/>`
+        + `<g>${connSvg}</g><g>${shapesSvg}</g>`
+        + `</svg>`;
+}
+
 // Export Node (tests) — inerte dans le navigateur.
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         esc, safeUrl, clampCols, getSections, flatLinks, matchLink,
         cellsTaken, layoutCanvas, deadlineClass, SIZE_CYCLE,
         CAT_COLS_MIN, CAT_COLS_MAX, youtubeId, mediaEmbed, pdfSource,
-        getToolCats, searchTools, parseTags,
+        getToolCats, searchTools, parseTags, collectAllTags, filterToolsMultiTag,
         getKanban, findKanbanCard, moveKanbanCard, ensureCardDetails, checklistProgress,
         daysInMonth, monthMatrix, shiftMonth, sortByTime,
         getShapes, getConnectors, clampShapePos, shapeEdgePoint, connectorPoints,
-        resizeShape, pathBBox, SHAPE_POINTS
+        resizeShape, pathBBox, SHAPE_POINTS,
+        globalSearchIndex, exportWhiteboardSvg
     };
 }

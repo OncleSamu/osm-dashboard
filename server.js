@@ -13,14 +13,15 @@
  *
  * Variables d'environnement
  * -------------------------
- *   DASHY_USER          Nom d'utilisateur (défaut : admin)
- *   DASHY_PASS_HASH     Hash scrypt -> node server.js --hash "monMotDePasse"
- *   DASHY_PASS          Mot de passe en clair (DEV uniquement)
+ *   ADMIN_USER          Nom d'utilisateur initial (défaut : admin ; repli DASHBOARD_/OSM_/DASHY_)
+ *   ADMIN_PASS_HASH     Hash scrypt -> node server.js --hash "monMotDePasse"
+ *   ADMIN_PASS          Mot de passe en clair (DEV uniquement)
  *   SESSION_SECRET      Obligatoire en production
  *   TRUST_PROXY         "1" derrière un reverse proxy HTTPS
- *   ALLOW_PRIVATE_NET   "1" pour autoriser ping/statping/RSS vers le réseau local
+ *   ALLOW_PRIVATE_NET   "1" pour autoriser ping/statping/RSS/Suite OSM vers le réseau local
  *   OUTBOUND_ALLOWLIST  Hôtes autorisés, séparés par des virgules
  *   GITHUB_TOKEN        Token GitHub (optionnel, augmente le quota)
+ *   OSM_<TOOL>_TOKEN    Jeton par défaut d'un outil Suite OSM (ex. OSM_ITAM_TOKEN)
  *   DOCKER_SOCKET       Socket Docker (défaut : /var/run/docker.sock)
  *   SNMP_COMMUNITY      Communauté SNMP v2c (défaut : public)
  *   WHOAPI_KEY          Clé WhoAPI (optionnel ; sinon RDAP, gratuit et sans clé)
@@ -37,9 +38,7 @@ const os = require('os');
 const crypto = require('crypto');
 
 // Logique pure extraite en modules : testable sans démarrer le serveur (voir test/)
-// session.js et csrf.js viennent de common/ (chantier 1) : OSM-DASHBOARD en est
-// l'implémentation de référence, la copie locale est donc identique à l'originale
-// et ce rebranchement ne change aucun comportement (voir CLAUDE.md, sync-common.sh).
+// session.js, csrf.js, backup.js, audit.js et atomic.js viennent de common/ (chantier 1).
 const { FileSessionStore } = require('./lib/common/session');
 const { createGuard } = require('./lib/ssrf');
 const { validateConfig, defaultConfig } = require('./lib/validate');
@@ -51,6 +50,9 @@ const { evaluateAlerts, mergeRules, DEFAULT_RULES } = require('./lib/alerts');
 // donc pas — un vrai composant propre à l'outil, pas une simple copie.
 const { hashPassword, verifyPassword } = require('./lib/password');
 const { tokenFor, csrfProtection } = require('./lib/common/csrf');
+const { readJSON } = require('./lib/common/atomic');
+const { buildBackupManager } = require('./lib/common/backup');
+const { buildAuditLogger } = require('./lib/common/audit');
 const { UserStore, ROLES, can, canSeeSystem, publicUser } = require('./lib/users');
 const { OSM_TOOLS, fetchSummary } = require('./lib/osm-suite');
 
@@ -82,6 +84,16 @@ const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
+const AUDIT_FILE = path.join(DATA_DIR, 'audit.log');
+if (!fs.existsSync(BACKUPS_DIR)) fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+
+const audit = buildAuditLogger({ file: AUDIT_FILE });
+const backups = buildBackupManager({
+    dir: BACKUPS_DIR,
+    keep: 20,
+    getSnapshot: () => ({ config: readJSON(CONFIG_FILE, defaultConfig()) })
+});
 const users = new UserStore(USERS_FILE);
 
 /* Migration : première installation (ou montée depuis la version mono-compte).
@@ -264,18 +276,27 @@ const { assertSafeUrl } = createGuard({
 
 /** Suit jusqu'à 3 redirections en revalidant chaque saut (une redirection peut viser un hôte interne). */
 async function guardedFetch(rawUrl, options) {
-    const { timeout = 6000, headers = {}, maxHops = 3 } = options || {};
+    const { timeout = 6000, headers = {}, maxHops = 3, method = 'GET', body } = options || {};
     let url = await assertSafeUrl(rawUrl);
+    let currentMethod = method;
+    let currentBody = body;
 
     for (let hop = 0; hop <= maxHops; hop++) {
-        const res = await fetch(url, {
+        const init = {
+            method: currentMethod,
             redirect: 'manual',
             signal: AbortSignal.timeout(timeout),
             headers: Object.assign({ 'User-Agent': 'OSM-Dashboard/1.0' }, headers)
-        });
+        };
+        if (currentBody !== undefined && currentMethod !== 'GET' && currentMethod !== 'HEAD') {
+            init.body = currentBody;
+        }
+        const res = await fetch(url, init);
         const loc = res.headers.get('location');
         if (res.status >= 300 && res.status < 400 && loc) {
             url = await assertSafeUrl(new URL(loc, url).href);
+            // 303 passe en GET ; 307/308 conservent méthode et corps.
+            if (res.status === 303) { currentMethod = 'GET'; currentBody = undefined; }
             continue;
         }
         return res;
@@ -317,12 +338,14 @@ app.post('/login', loginLimiter, async (req, res) => {
 
     if (!user) {
         registerFailure(req.ip);
+        audit.journaliser(String(body.username || 'anonyme'), 'login_echec', 'session', req.ip, null);
         // Redirection vers la page de connexion stylée (?error=1), plutôt qu'une
         // page HTML brute. Message générique : on ne révèle pas quel champ est faux.
         return res.redirect('/login.html?error=1');
     }
     attempts.delete(req.ip);
     await users.touchLogin(user.id);
+    audit.journaliser(user.username, 'login', 'session', req.ip, null);
 
     req.session.regenerate(err => {                   // anti session fixation
         if (err) return res.status(500).send('Erreur de session');
@@ -355,10 +378,16 @@ app.post('/api/me/password', requireAuth, csrfProtection, async (req, res) => {
         // Sa propre session vient d'être invalidée : on la reconstruit, sinon il
         // serait déconnecté juste après avoir changé son mot de passe.
         req.session.epoch = users.byId(req.user.id).sessionEpoch;
+        audit.journaliser(req.user.username, 'mot_de_passe', 'utilisateur', req.user.id, null);
         res.json({ ok: true });
     } catch (err) {
         res.status(400).json({ error: err.message });
     }
+});
+
+/** Liste légère des noms actifs (pour l'assignation Kanban des éditeurs/lecteurs). */
+app.get('/api/users/names', requireAuth, (req, res) => {
+    res.json({ users: users.activeNames() });
 });
 
 app.get('/api/users', requireAuth, requireCap('manageUsers'), (req, res) => {
@@ -367,7 +396,9 @@ app.get('/api/users', requireAuth, requireCap('manageUsers'), (req, res) => {
 
 app.post('/api/users', requireAuth, csrfProtection, requireCap('manageUsers'), async (req, res) => {
     try {
-        res.json(await users.create(req.body || {}));
+        const created = await users.create(req.body || {});
+        audit.journaliser(req.user.username, 'creer', 'utilisateur', created.id, `${created.username} (${created.role})`);
+        res.json(created);
     } catch (err) {
         res.status(400).json({ error: err.message });
     }
@@ -375,7 +406,9 @@ app.post('/api/users', requireAuth, csrfProtection, requireCap('manageUsers'), a
 
 app.patch('/api/users/:id', requireAuth, csrfProtection, requireCap('manageUsers'), async (req, res) => {
     try {
-        res.json(await users.update(req.user.id, req.params.id, req.body || {}));
+        const updated = await users.update(req.user.id, req.params.id, req.body || {});
+        audit.journaliser(req.user.username, 'modifier', 'utilisateur', updated.id, updated.username);
+        res.json(updated);
     } catch (err) {
         res.status(400).json({ error: err.message });
     }
@@ -384,6 +417,7 @@ app.patch('/api/users/:id', requireAuth, csrfProtection, requireCap('manageUsers
 app.delete('/api/users/:id', requireAuth, csrfProtection, requireCap('manageUsers'), async (req, res) => {
     try {
         await users.remove(req.user.id, req.params.id);
+        audit.journaliser(req.user.username, 'corbeille', 'utilisateur', req.params.id, null);
         res.json({ ok: true });
     } catch (err) {
         res.status(400).json({ error: err.message });
@@ -396,30 +430,104 @@ app.get('/api/users/trash', requireAuth, requireCap('manageUsers'), (req, res) =
 
 app.post('/api/users/:id/restore', requireAuth, csrfProtection, requireCap('manageUsers'), async (req, res) => {
     try {
-        res.json(await users.restore(req.params.id));
+        const restored = await users.restore(req.params.id);
+        audit.journaliser(req.user.username, 'restaurer', 'utilisateur', restored.id, restored.username);
+        res.json(restored);
     } catch (err) {
         res.status(400).json({ error: err.message });
     }
 });
 
-app.get('/logout', (req, res) => req.session.destroy(() => res.redirect('/login.html')));
-app.post('/logout', (req, res) => req.session.destroy(() => res.redirect('/login.html')));
+// S3 : déconnexion uniquement par POST protégé par CSRF (évite le logout CSRF par GET).
+app.get('/logout', (req, res) => res.status(405).json({ error: 'Méthode non autorisée' }));
+app.post('/logout', requireAuth, csrfProtection, (req, res) => {
+    const who = req.user ? req.user.username : 'anonyme';
+    audit.journaliser(who, 'logout', 'session', req.ip, null);
+    req.session.destroy(() => {
+        if ((req.headers.accept || '').includes('application/json')) return res.json({ ok: true });
+        res.redirect('/login.html');
+    });
+});
 
 /* =========================================================================
- * 7. API configuration
+ * 7. API configuration & historique de sauvegardes
  * ===================================================================== */
+
+/** Masque les secrets (jetons Suite OSM, URL de webhook) avant envoi au navigateur. */
+function sanitizeConfigForClient(rawCfg) {
+    const cfg = JSON.parse(JSON.stringify(rawCfg || defaultConfig()));
+    if (cfg.alerts && typeof cfg.alerts === 'object') {
+        const hasWebhook = !!cfg.alerts.webhookUrl;
+        cfg.alerts.hasWebhook = hasWebhook;
+        cfg.alerts.webhookUrl = '';
+    }
+    if (Array.isArray(cfg.pages)) {
+        for (const p of cfg.pages) {
+            if (!Array.isArray(p.blocks)) continue;
+            for (const b of p.blocks) {
+                if (b && b.token) {
+                    b.hasToken = true;
+                    delete b.token;
+                }
+            }
+        }
+    }
+    return cfg;
+}
+
+/**
+ * Réinjecte côté serveur les secrets déjà enregistrés quand le client renvoie
+ * un champ vide (non modifié), sauf effacement explicite (clearToken / clearWebhook).
+ */
+function mergePreservedSecrets(incoming, current) {
+    const cfg = JSON.parse(JSON.stringify(incoming));
+    const existingTokens = new Map();
+    for (const p of (current.pages || [])) {
+        for (const b of (p.blocks || [])) {
+            if (b && b.id != null && b.token) existingTokens.set(String(b.id), b.token);
+        }
+    }
+    if (Array.isArray(cfg.pages)) {
+        for (const p of cfg.pages) {
+            if (!Array.isArray(p.blocks)) continue;
+            for (const b of p.blocks) {
+                if (!b) continue;
+                delete b.hasToken;
+                if (b.clearToken) {
+                    delete b.token;
+                    delete b.clearToken;
+                } else if (!b.token && existingTokens.has(String(b.id))) {
+                    b.token = existingTokens.get(String(b.id));
+                }
+            }
+        }
+    }
+    if (cfg.alerts && typeof cfg.alerts === 'object') {
+        delete cfg.alerts.hasWebhook;
+        if (cfg.alerts.clearWebhook) {
+            cfg.alerts.webhookUrl = '';
+            delete cfg.alerts.clearWebhook;
+        } else if (!cfg.alerts.webhookUrl && current.alerts && current.alerts.webhookUrl) {
+            cfg.alerts.webhookUrl = current.alerts.webhookUrl;
+        }
+    }
+    return cfg;
+}
+
 app.get('/api/config', requireAuth, async (req, res) => {
     try {
-        res.json(JSON.parse(await fsp.readFile(CONFIG_FILE, 'utf8')));
+        const raw = JSON.parse(await fsp.readFile(CONFIG_FILE, 'utf8'));
+        res.json(sanitizeConfigForClient(raw));
     } catch (err) {
         console.error('config.json illisible :', err.message);
-        res.json(defaultConfig());                    // secours : ne casse pas l'interface
+        res.json(sanitizeConfigForClient(defaultConfig()));    // secours : ne casse pas l'interface
     }
 });
 
 let writeQueue = Promise.resolve();
 function writeConfigAtomic(cfg) {
-    writeQueue = writeQueue.then(async () => {
+    // Récupération après échec : une erreur disque transitoire ne bloque pas la suite.
+    writeQueue = writeQueue.catch(() => {}).then(async () => {
         const tmp = CONFIG_FILE + '.tmp';
         await fsp.writeFile(tmp, JSON.stringify(cfg, null, 2), 'utf8');
         await fsp.rename(tmp, CONFIG_FILE);           // écriture atomique
@@ -431,11 +539,84 @@ app.post('/api/config', requireAuth, csrfProtection, requireCap('editDashboard')
     const error = validateConfig(req.body);
     if (error) return res.status(400).json({ error });
     try {
-        await writeConfigAtomic(req.body);
-        res.json({ success: true });
+        const current = await readConfig();
+        const currentRev = Number.isInteger(current._rev) ? current._rev : 0;
+        const rawClientRev = req.body._rev !== undefined ? req.body._rev : req.headers['x-config-rev'];
+        const force = req.query.force === '1' || req.query.reason === 'import';
+
+        // Contrôle de concurrence optimiste : évite l'écrasement silencieux en multi-éditeurs.
+        if (!force && rawClientRev !== undefined && rawClientRev !== '') {
+            const clientRev = Number(rawClientRev);
+            if (Number.isInteger(clientRev) && currentRev > 0 && clientRev !== currentRev) {
+                return res.status(409).json({
+                    error: 'Configuration modifiée entre-temps par un autre utilisateur. Recharge la page avant de réessayer.',
+                    currentRev
+                });
+            }
+        }
+
+        // Sauvegarde automatique avant un import ou périodiquement (toutes les 15 min d'activité).
+        if (req.query.reason === 'import') {
+            try { backups.makeBackup('avant-import'); } catch { /* non bloquant */ }
+        } else if (backups.lastBackupAge() > 15 * 60 * 1000) {
+            try { backups.makeBackup('automatique'); } catch { /* non bloquant */ }
+        }
+
+        const merged = mergePreservedSecrets(req.body, current);
+        merged._rev = currentRev + 1;
+        await writeConfigAtomic(merged);
+        if (req.query.reason === 'import') {
+            audit.journaliser(req.user.username, 'importer', 'config', null, `rev ${merged._rev}`);
+        }
+        res.json({ success: true, rev: merged._rev });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Sauvegarde impossible' });
+    }
+});
+
+/* ---- Historique & restauration de la configuration (lib/common/backup.js) ---- */
+const BACKUP_NAME_RE = /^backup-[0-9TZ-]+\.json$/;
+
+app.get('/api/backups', requireAuth, requireCap('editDashboard'), (req, res) => {
+    const list = backups.backupList().map(b => {
+        const parsed = readJSON(path.join(BACKUPS_DIR, b.file), {});
+        return Object.assign({}, b, { reason: parsed.reason || 'automatique' });
+    });
+    res.json({ backups: list });
+});
+
+app.post('/api/backups', requireAuth, csrfProtection, requireCap('editDashboard'), (req, res) => {
+    try {
+        const reason = String((req.body && req.body.reason) || 'manuelle').slice(0, 60);
+        const file = backups.makeBackup(reason);
+        audit.journaliser(req.user.username, 'sauvegarder', 'config', file, reason);
+        res.json({ ok: true, file });
+    } catch (err) {
+        res.status(500).json({ error: 'Création de sauvegarde impossible' });
+    }
+});
+
+app.post('/api/backups/:file/restore', requireAuth, csrfProtection, requireCap('editDashboard'), async (req, res) => {
+    const name = path.basename(String(req.params.file || ''));
+    if (!BACKUP_NAME_RE.test(name)) return res.status(400).json({ error: 'Nom de sauvegarde invalide' });
+    const full = path.join(BACKUPS_DIR, name);
+    if (!fs.existsSync(full)) return res.status(404).json({ error: 'Sauvegarde introuvable' });
+
+    try {
+        const snap = JSON.parse(await fsp.readFile(full, 'utf8'));
+        const cfg = snap && snap.config ? snap.config : snap;
+        const err = validateConfig(cfg);
+        if (err) return res.status(400).json({ error: `Sauvegarde invalide : ${err}` });
+
+        try { backups.makeBackup('avant-restauration'); } catch { /* non bloquant */ }
+        const current = await readConfig();
+        cfg._rev = (Number.isInteger(current._rev) ? current._rev : 0) + 1;
+        await writeConfigAtomic(cfg);
+        audit.journaliser(req.user.username, 'restaurer', 'config', name, `rev ${cfg._rev}`);
+        res.json({ ok: true, rev: cfg._rev });
+    } catch (err) {
+        res.status(500).json({ error: 'Restauration impossible' });
     }
 });
 
@@ -617,9 +798,16 @@ const OID = {
     sysName: '1.3.6.1.2.1.1.5.0',
     sysUpTime: '1.3.6.1.2.1.1.3.0',
     ifTable: '1.3.6.1.2.1.2.2',
-    cols: { descr: 2, operStatus: 8, inOctets: 10, outOctets: 16 }
+    ifXTable: '1.3.6.1.2.1.31.1.1.1',
+    cols: { descr: 2, operStatus: 8, inOctets: 10, outOctets: 16 },
+    xCols: { hcIn: 6, hcOut: 10 }
 };
 const snmpSamples = new Map();   // "host:ifIndex" -> { ts, in, out } : sert à calculer un débit
+const SNMP_SAMPLES_MAX = 2000;
+setInterval(() => {
+    const cutoff = Date.now() - 3600000;
+    for (const [k, v] of snmpSamples) if (v.ts < cutoff) snmpSamples.delete(k);
+}, 15 * 60000).unref();
 
 const snmpGet = (session, oids) => new Promise((resolve, reject) =>
     session.get(oids, (err, vb) => err ? reject(err) : resolve(vb)));
@@ -627,10 +815,20 @@ const snmpGet = (session, oids) => new Promise((resolve, reject) =>
 const snmpTable = (session, oid, columns) => new Promise((resolve, reject) =>
     session.tableColumns(oid, columns, (err, table) => err ? reject(err) : resolve(table)));
 
+function parseCounter(val) {
+    if (Buffer.isBuffer(val)) {
+        // Counter64 renvoyé en Buffer big-endian par net-snmp
+        let n = 0n;
+        for (const byte of val) n = (n << 8n) + BigInt(byte);
+        return Number(n);
+    }
+    return Number(val || 0);
+}
+
 function formatUptime(ticks) {
     const s = Math.floor(Number(ticks) / 100);           // les TimeTicks SNMP sont en centièmes de seconde
     const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-    return d ? `${d} j ${h} h`: h ? `${h} h ${m} min`: `${m} min`;
+    return d ? `${d} j ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
 }
 const toMbps = (octets, ms) => ms <= 0 ? '—' : ((octets * 8) / (ms / 1000) / 1e6).toFixed(1) + ' Mbps';
 
@@ -641,41 +839,57 @@ app.get('/api/snmp', requireAuth, requireSystem, async (req, res) => {
     if (!/^[a-z0-9.\-:]{1,255}$/i.test(host)) return res.status(400).json({ error: 'Hôte SNMP invalide' });
 
     const community = process.env.SNMP_COMMUNITY || 'public';
-    let session = null;
     try {
-        session = snmpLib.createSession(host, community, { timeout: 3000, retries: 1, version: snmpLib.Version2c });
+        const data = await cached(`snmp:${host}`, 15000, async () => {
+            let session = null;
+            try {
+                session = snmpLib.createSession(host, community, { timeout: 3000, retries: 1, version: snmpLib.Version2c });
 
-        const sys = await snmpGet(session, [OID.sysName, OID.sysUpTime]);
-        const device = sys[0] && sys[0].value ? sys[0].value.toString() : host;
-        const uptime = formatUptime(sys[1] && sys[1].value ? sys[1].value : 0);
+                const sys = await snmpGet(session, [OID.sysName, OID.sysUpTime]);
+                const device = sys[0] && sys[0].value ? sys[0].value.toString() : host;
+                const uptime = formatUptime(sys[1] && sys[1].value ? sys[1].value : 0);
 
-        const table = await snmpTable(session, OID.ifTable, Object.values(OID.cols));
-        const now = Date.now();
+                const table = await snmpTable(session, OID.ifTable, Object.values(OID.cols));
+                // Compteurs 64 bits (ifXTable) : évite le débordement toutes les 34 s en gigabit ; repli 32 bits si absent.
+                let xTable = null;
+                try { xTable = await snmpTable(session, OID.ifXTable, Object.values(OID.xCols)); } catch { /* repli 32 bits */ }
+                const now = Date.now();
 
-        const interfaces = Object.entries(table).map(([idx, row]) => {
-            const name = row[OID.cols.descr] ? row[OID.cols.descr].toString() : `if${idx}`;
-            const inO = Number(row[OID.cols.inOctets] || 0);
-            const outO = Number(row[OID.cols.outOctets] || 0);
+                const interfaces = Object.entries(table).map(([idx, row]) => {
+                    const name = row[OID.cols.descr] ? row[OID.cols.descr].toString() : `if${idx}`;
+                    const xRow = xTable && xTable[idx];
+                    const inO = xRow && xRow[OID.xCols.hcIn] !== undefined
+                        ? parseCounter(xRow[OID.xCols.hcIn])
+                        : parseCounter(row[OID.cols.inOctets]);
+                    const outO = xRow && xRow[OID.xCols.hcOut] !== undefined
+                        ? parseCounter(xRow[OID.xCols.hcOut])
+                        : parseCounter(row[OID.cols.outOctets]);
 
-            const key = `${host}:${idx}`;
-            const prev = snmpSamples.get(key);
-            snmpSamples.set(key, { ts: now, in: inO, out: outO });
+                    const key = `${host}:${idx}`;
+                    const prev = snmpSamples.get(key);
+                    if (snmpSamples.size >= SNMP_SAMPLES_MAX && !snmpSamples.has(key)) {
+                        snmpSamples.delete(snmpSamples.keys().next().value);
+                    }
+                    snmpSamples.set(key, { ts: now, in: inO, out: outO });
 
-            // Premier échantillon : aucun débit calculable, on attend le suivant (« … »).
-            const dt = prev ? now - prev.ts : 0;
-            return {
-                name,
-                status: Number(row[OID.cols.operStatus]) === 1 ? 'up' : 'down',
-                in: prev && inO >= prev.in ? toMbps(inO - prev.in, dt) : '…',
-                out: prev && outO >= prev.out ? toMbps(outO - prev.out, dt) : '…'
-            };
-        }).filter(i => !/^(lo|null)/i.test(i.name));   // on masque loopback et pseudo-interfaces
+                    // Premier échantillon : aucun débit calculable, on attend le suivant (« … »).
+                    const dt = prev ? now - prev.ts : 0;
+                    return {
+                        name,
+                        status: Number(row[OID.cols.operStatus]) === 1 ? 'up' : 'down',
+                        in: prev && inO >= prev.in ? toMbps(inO - prev.in, dt) : '…',
+                        out: prev && outO >= prev.out ? toMbps(outO - prev.out, dt) : '…'
+                    };
+                }).filter(i => !/^(lo|null)/i.test(i.name));   // on masque loopback et pseudo-interfaces
 
-        res.json({ device, uptime, interfaces });
+                return { device, uptime, interfaces };
+            } finally {
+                try { if (session) session.close(); } catch { /* ignore */ }
+            }
+        });
+        res.json(data);
     } catch (err) {
-        res.status(502).json({ error: `SNMP injoignable (${err.message}). Vérifie l'IP, l'UDP/161 et SNMP_COMMUNITY.`});
-    } finally {
-        try { if (session) session.close(); } catch { /* ignore */ }
+        res.status(502).json({ error: `SNMP injoignable (${err.message}). Vérifie l'IP, l'UDP/161 et SNMP_COMMUNITY.` });
     }
 });
 
@@ -974,7 +1188,8 @@ app.get('/api/kuma', requireAuth, async (req, res) => {
  *     déclarer les hôtes des outils OSM dans OUTBOUND_ALLOWLIST.
  * ===================================================================== */
 async function getOsmSummary(tool, baseUrl, token) {
-    const key = `osm:${tool}:${baseUrl}`;
+    const tokenHash = crypto.createHash('sha256').update(String(token || '')).digest('hex').slice(0, 12);
+    const key = `osm:${tool}:${baseUrl}:${tokenHash}`;
     return cached(key, 30000, () => fetchSummary({
         baseUrl,
         token,
@@ -986,15 +1201,42 @@ async function getOsmSummary(tool, baseUrl, token) {
     }));
 }
 
+/** Retrouve un bloc dans config.json par son identifiant (toutes pages confondues). */
+function findConfigBlock(cfg, blockId) {
+    if (!blockId) return null;
+    for (const p of (cfg.pages || [])) {
+        for (const b of (p.blocks || [])) {
+            if (b && String(b.id) === String(blockId)) return b;
+        }
+    }
+    return null;
+}
+
 app.get('/api/osm-summary', requireAuth, async (req, res) => {
-    const tool = String(req.query.tool || '').trim();
+    const blockId = String(req.query.blockId || '').trim();
+    let tool = String(req.query.tool || '').trim();
+    let baseUrl = String(req.query.url || '').trim();
+    let token = String(req.headers['x-osm-token'] || req.query.token || '').trim() || undefined;
+
+    // Résolution côté serveur par blockId : le jeton ne transite jamais par le navigateur.
+    if (blockId) {
+        const cfg = await readConfig();
+        const block = findConfigBlock(cfg, blockId);
+        if (block) {
+            if (!tool && block.tool) tool = String(block.tool).trim();
+            if (!baseUrl && block.url) baseUrl = String(block.url).trim();
+            if (!token && block.token) token = String(block.token).trim();
+        }
+    }
+
     if (!OSM_TOOLS[tool]) {
         return res.status(400).json({ ok: false, error: 'Outil OSM inconnu' });
     }
-    // URL par défaut = localhost sur le port de l'outil ; sinon celle configurée.
-    const baseUrl = String(req.query.url || '').trim()
-        || `http://localhost:${OSM_TOOLS[tool].port}`;
-    const token = String(req.query.token || '').trim() || undefined;
+    if (!baseUrl) baseUrl = `http://localhost:${OSM_TOOLS[tool].port}`;
+    if (!token) {
+        const envToken = process.env[`OSM_${tool.toUpperCase()}_TOKEN`];
+        if (envToken) token = envToken.trim();
+    }
 
     const isBlocked = (msg) => /priv|SSRF|bloqu|autoris|interne|interdit|loopback|local/i.test(msg || '');
 
@@ -1088,11 +1330,11 @@ app.get('/api/favicon', requireAuth, async (req, res) => {
         });
 
         res.setHeader('Content-Type', icon.ct);
-        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Cache-Control', 'private, max-age=86400');
         res.send(Buffer.from(icon.b64, 'base64'));
     } catch {
         res.setHeader('Content-Type', 'image/svg+xml');
-        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.setHeader('Cache-Control', 'private, max-age=3600');
         res.send(letterIcon(host));
     }
 });
@@ -1110,7 +1352,13 @@ const alertSources = {
     ping: (url) => pingUrl(url),
     kuma: (url) => getKuma(url),
     statping: (url) => getStatping(url),
-    domain: (d) => getDomain(d)
+    domain: (d) => getDomain(d),
+    osm: (tool, url, token) => {
+        if (!OSM_TOOLS[tool]) return null;
+        const base = String(url || '').trim() || `http://localhost:${OSM_TOOLS[tool].port}`;
+        const tok = String(token || '').trim() || process.env[`OSM_${tool.toUpperCase()}_TOKEN`] || undefined;
+        return getOsmSummary(tool, base, tok);
+    }
 };
 
 async function readConfig() {
@@ -1150,8 +1398,9 @@ app.get('/api/alerts', requireAuth, async (req, res) => {
 
 /** Met le message au format attendu par le service visé, deviné depuis l'URL. */
 function webhookPayload(url, alerts) {
-    const lines = alerts.map(a => `${a.severity === 'crit' ? '' : ''} ${a.title}${a.detail ? `— ${a.detail}`: ''}`);
-    const text = `**OSM-Dashboard — ${alerts.length} nouvelle(s) alerte(s)**\n`+ lines.join('\n');
+    const lines = alerts.map(a =>
+        `[${a.severity === 'crit' ? 'CRITIQUE' : 'ALERTE'}] ${a.title}${a.detail ? ` — ${a.detail}` : ''}`);
+    const text = `**OSM-Dashboard — ${alerts.length} nouvelle(s) alerte(s)**\n` + lines.join('\n');
 
     if (/discord(app)?\.com\/api\/webhooks/i.test(url)) return { content: text.slice(0, 1900) };
     if (/hooks\.slack\.com/i.test(url)) return { text: text.slice(0, 3000) };
@@ -1166,26 +1415,31 @@ function webhookPayload(url, alerts) {
 }
 
 async function sendWebhook(url, alerts) {
-    // Le webhook est une URL fournie par l'utilisateur : mêmes garde-fous SSRF que le reste.
-    const target = await assertSafeUrl(url);
-    const res = await fetch(target, {
+    // Le webhook est une URL fournie par l'utilisateur : passe par guardedFetch
+    // pour revalider chaque redirection contre le SSRF.
+    const res = await guardedFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(webhookPayload(url, alerts)),
-        signal: AbortSignal.timeout(6000)
+        timeout: 6000
     });
     if (!res.ok) throw new Error(`Le webhook a répondu ${res.status}`);
     return true;
 }
 
-// Test manuel depuis les réglages : on envoie une alerte factice.
-app.post('/api/alerts/test', requireAuth, csrfProtection, async (req, res) => {
-    const url = String((req.body || {}).url || '');
+// Test manuel depuis les réglages : réservé aux rôles autorisés à éditer le dashboard.
+app.post('/api/alerts/test', requireAuth, csrfProtection, requireCap('editDashboard'), async (req, res) => {
+    let url = String((req.body || {}).url || '').trim();
+    if (!url) {
+        const cfg = await readConfig();
+        url = String((cfg.alerts && cfg.alerts.webhookUrl) || '').trim();
+    }
+    if (!url) return res.status(400).json({ error: 'Aucune URL de webhook renseignée' });
     try {
         await sendWebhook(url, [{
             severity: 'warn',
             title: 'Test de notification',
-            detail: 'Si tu lis ceci, ton webhook fonctionne ',
+            detail: 'Si tu lis ceci, ton webhook fonctionne.',
             rule: 'test'
         }]);
         res.json({ ok: true });

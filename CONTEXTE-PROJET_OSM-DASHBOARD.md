@@ -480,16 +480,15 @@ outils exposeront une API de lecture à jeton.
    sans rapport), collision trouvée en lançant ses tests. Sans jeton configuré côté outil,
    le widget reste en mode « lien enrichi » (comportement par défaut, volontaire). OSM-RISQUE
    n'existe pas encore : son widget reste forcément en mode dégradé.
-2. Rotation automatique des pages en mode kiosque (écran mural).
-3. Historique / annulation de la configuration (garder les N dernières versions).
-4. PWA installable.
+2. ~~Rotation automatique des pages en mode kiosque (écran mural)~~ — **fait (v5.8)** : intervalle configurable dans Général (`config.kiosk.rotateSeconds`), barre de progression et pause (`Espace`).
+3. ~~Historique / annulation de la configuration (garder les N dernières versions)~~ — **fait (v5.8)** : `lib/common/backup.js` branché (`/api/backups`, instantanés manuels, sauvegarde auto avant import/restauration et toutes les 15 min) + journal d'audit `lib/common/audit.js` + verrouillage optimiste `_rev` (HTTP 409).
+4. ~~PWA installable~~ — **fait (v5.8)** : `public/manifest.json` et `public/icon.svg`.
 5. Pages privées par utilisateur (le dashboard est aujourd'hui entièrement partagé).
-6. Facettes croisées dans le widget Cartographie (filtrer par plusieurs tags à la fois).
-7. Tableau blanc : calques, groupes, export SVG/PNG, pages multiples — hors périmètre
-   assumé du MVP diagramme (point 17). `wall`/`osmboard` (v5.6) retirés depuis (point 17),
-   redondants avec la grille de widgets classique.
+6. ~~Facettes croisées dans le widget Cartographie (filtrer par plusieurs tags à la fois)~~ — **fait (v5.8)** : `collectAllTags` / `filterToolsMultiTag` dans `osm-core.js`, filtrage ET logique.
+7. Tableau blanc : ~~export SVG/PNG~~ (**fait v5.8**, `exportWhiteboardSvg`) ; calques, groupes, pages multiples restent hors périmètre assumé.
 7 bis. ~~Tableau blanc : centrage/position du texte, sélecteur de formes élargi,
    connecteurs stylables~~ — **fait, point 19**.
+8. **v5.8 (audit & durcissement global)** : masquage des secrets (`b.token`, `alerts.webhookUrl`) dans `GET /api/config` avec préservation serveur et résolution par `blockId` / env `OSM_<TOOL>_TOKEN` ; `POST /logout` protégé CSRF (`GET /logout` → 405) ; `POST /api/alerts/test` réservé `editDashboard` + webhooks via `guardedFetch` ; normalisation des littéraux IPv6 dans `lib/ssrf.js` ; `GET /api/users/names` pour l'assignation Kanban des éditeurs ; mode lecture seule strict pour les `viewer` ; UI corbeille utilisateurs (`/api/users/trash` + restauration) ; palette de recherche globale unifiée (`Ctrl+K` / `/`, navigation clavier, catégories migrées, signets, cartographie, Kanban, calendrier, tableau blanc) ; alertes Suite OSM et échéances Kanban ; remplacement de tous les `prompt()`/`confirm()` natifs par `#dialog-modal` ; compteurs SNMP 64 bits (`ifXTable`) + cache.
 14. **v5.7 (mise en conformité socle)** : S3 CSRF (`lib/csrf.js` + enveloppe fetch),
     format de hachage `<sel hex>:<hash hex>` avec migration transparente de l'ancien
     `scrypt$…`, variables `ADMIN_*`, cookie `osm.dashboard.sid`, `sameSite=lax` / 8 h,

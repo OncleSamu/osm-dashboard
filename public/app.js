@@ -53,6 +53,86 @@ function toast(msg, isError = false) {
     toastTimer = setTimeout(() => el.classList.add('hidden'), 4000);
 }
 
+/* ---- Boîte de dialogue réutilisable (remplace prompt() / confirm() natifs) ---- */
+let dialogResolver = null;
+
+function openDialog({ title, message = '', input = null, input2 = null, okLabel = 'Valider', danger = false }) {
+    if (dialogResolver) dialogResolver(null);
+    $('#dialog-title').textContent = title || 'Confirmation';
+    const msgEl = $('#dialog-msg');
+    msgEl.textContent = message;
+    msgEl.classList.toggle('hidden', !message);
+
+    const in1 = $('#dialog-input');
+    const in2 = $('#dialog-input2');
+    if (input) {
+        in1.type = input.type || 'text';
+        in1.placeholder = input.placeholder || '';
+        in1.value = input.value || '';
+        in1.classList.remove('hidden');
+    } else {
+        in1.classList.add('hidden');
+        in1.value = '';
+    }
+    if (input2) {
+        in2.type = input2.type || 'text';
+        in2.placeholder = input2.placeholder || '';
+        in2.value = input2.value || '';
+        in2.classList.remove('hidden');
+    } else {
+        in2.classList.add('hidden');
+        in2.value = '';
+    }
+
+    const okBtn = $('#dialog-ok');
+    okBtn.textContent = okLabel;
+    okBtn.classList.toggle('danger', !!danger);
+    okBtn.classList.toggle('primary', !danger);
+
+    $('#dialog-modal').classList.remove('hidden');
+    if (input) setTimeout(() => { in1.focus(); in1.select?.(); }, 0);
+    else setTimeout(() => okBtn.focus(), 0);
+
+    return new Promise((resolve) => {
+        dialogResolver = (accepted) => {
+            dialogResolver = null;
+            $('#dialog-modal').classList.add('hidden');
+            if (!accepted) return resolve(null);
+            if (input2) return resolve([in1.value, in2.value]);
+            if (input) return resolve(in1.value);
+            return resolve(true);
+        };
+    });
+}
+
+const uiConfirm = (message, { title = 'Confirmation', okLabel = 'Confirmer', danger = true } = {}) =>
+    openDialog({ title, message, okLabel, danger }).then(Boolean);
+
+const uiPrompt = (title, defaultValue = '', { placeholder = '', type = 'text', message = '' } = {}) =>
+    openDialog({ title, message, input: { value: defaultValue, placeholder, type }, okLabel: 'Enregistrer' });
+
+const uiPrompt2 = (title, input1, input2) =>
+    openDialog({ title, input: input1, input2, okLabel: 'Créer' });
+
+$('#dialog-cancel').addEventListener('click', () => dialogResolver?.(false));
+$('#dialog-ok').addEventListener('click', () => dialogResolver?.(true));
+$('#dialog-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'dialog-modal') dialogResolver?.(false);
+});
+['#dialog-input', '#dialog-input2'].forEach(sel => {
+    $(sel).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); dialogResolver?.(true); }
+    });
+});
+
+/* Déconnexion sécurisée par POST + jeton CSRF (S3) */
+$('#logout-btn').addEventListener('click', async () => {
+    try {
+        await fetch('/logout', { method: 'POST', headers: { Accept: 'application/json' } });
+    } catch { /* redirection dans tous les cas */ }
+    window.location.href = '/login.html';
+});
+
 /* ------------------------------------------------------------------ */
 /* Catalogue des widgets — source unique de vérité                     */
 /* (le store, les placeholders et les tailles par défaut en découlent) */
@@ -96,6 +176,7 @@ const WIDGET_ICONS = {
     cve:         '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="M9 12l2 2 4-4"/>',
     github:      '<path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 0 0-.9-2.6c3-.3 6.2-1.5 6.2-6.7A5.2 5.2 0 0 0 20 4.8a4.9 4.9 0 0 0-.1-3.5s-1.1-.4-3.7 1.4a12.7 12.7 0 0 0-6.6 0C7 .9 5.9 1.3 5.9 1.3A4.9 4.9 0 0 0 5.8 4.8 5.2 5.2 0 0 0 4.5 8.4c0 5.2 3.2 6.4 6.2 6.7a3.4 3.4 0 0 0-.9 2.6V22"/>',
     clock:       '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    domain:      '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/>',
     osmtool:     '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'
 };
 
@@ -108,7 +189,8 @@ const OSM_TOOL_ICONS = {
     itam:     '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     incident: '<path d="M12 2 2 20h20L12 2Z"/><path d="M12 9v5M12 17h.01"/>',
     grc:      '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="M9 12l2 2 4-4"/>',
-    bdc:      '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M19 3v18"/>'
+    bdc:      '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M19 3v18"/>',
+    infra:    '<rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/>'
 };
 
 /** Icône SVG d'un type de widget (chaîne SVG interne, ou vide). */
@@ -185,6 +267,7 @@ const state = {
     me: null,
     newType: 'link'
 };
+const canEdit = () => !!state.me?.can?.editDashboard;
 const SNAP_SIZE = 20;
 const snapTo = (v) => state.snap ? Math.round(v / SNAP_SIZE) * SNAP_SIZE : Math.round(v);
 
@@ -200,32 +283,61 @@ function currentPage() {
 const findBlock = (id) => currentPage()?.blocks.find(b => String(b.id) === String(id));
 
 /* ------------------------------------------------------------------ */
-/* Persistance (débouncée + erreurs remontées)                         */
+/* Persistance (débouncée + concurrence optimiste + flush fermeture)   */
 /* ------------------------------------------------------------------ */
 let saveTimer = null;
 
 function save(immediate = false) {
+    if (!canEdit()) return Promise.resolve(false);
     clearTimeout(saveTimer);
+    saveTimer = null;
     if (immediate) return doSave();
-    saveTimer = setTimeout(doSave, 400);
+    saveTimer = setTimeout(() => { saveTimer = null; doSave(); }, 400);
+    return Promise.resolve(true);
 }
 
-async function doSave() {
+async function doSave(opts = {}) {
+    const { force = false, reason = '', throwOnError = false, keepalive = false } = opts;
+    const qs = new URLSearchParams();
+    if (force) qs.set('force', '1');
+    if (reason) qs.set('reason', reason);
+    const url = '/api/config' + (qs.toString() ? `?${qs.toString()}` : '');
+
     try {
-        const res = await fetch('/api/config', {
+        const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(state.config)
+            body: JSON.stringify(state.config),
+            keepalive
         });
-        if (res.status === 401) { window.location.href = '/login.html'; return; }
+        if (res.status === 401) { window.location.href = '/login.html'; return false; }
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+            const msg = body.error || 'Conflit de version : recharge la page.';
+            toast(msg, true);
+            if (throwOnError) throw new Error(msg);
+            return false;
+        }
         if (!res.ok) {
-            const body = await res.json().catch(() => ({}));
             throw new Error(body.error || `HTTP ${res.status}`);
         }
+        if (Number.isInteger(body.rev)) state.config._rev = body.rev;
+        return true;
     } catch (err) {
         toast('Sauvegarde échouée : ' + err.message, true);
+        if (throwOnError) throw err;
+        return false;
     }
 }
+
+// Flush silencieux si l'utilisateur ferme l'onglet dans les 400 ms du debounce.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && saveTimer && canEdit()) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        doSave({ keepalive: true });
+    }
+});
 
 /* ------------------------------------------------------------------ */
 /* Cache de données (TTL) + déduplication des requêtes en vol          */
@@ -329,14 +441,14 @@ const WIDGETS = {
         if (!tool) return '<span class="muted">Outil OSM non défini.</span>';
 
         const params = new URLSearchParams({ tool });
+        if (b.id != null) params.set('blockId', String(b.id));
         if (b.url) params.set('url', b.url);
-        if (b.token) params.set('token', b.token);
-        // Lien vers l'outil : URL configurée, ou localhost:port par défaut.
+        // Le jeton est résolu côté serveur par blockId (ou variable d'env) : jamais dans l'URL.
         const link = b.url || `http://localhost:${OSM_PORTS[tool] || ''}`;
 
         let data;
         try {
-            data = await getData(`osm:${tool}:${b.url || ''}`, 30000,
+            data = await getData(`osm:${b.id}:${tool}:${b.url || ''}`, 30000,
                 () => json(`/api/osm-summary?${params.toString()}`));
         } catch (e) {
             data = { ok: false, error: 'Injoignable', metrics: [], status: 'down' };
@@ -579,6 +691,7 @@ const SEV_ORDER = ['crit', 'high', 'medium', 'info'];
 /* ---- Cartographie : état transitoire par bloc ---- */
 const tmOpen = new Map();      // blockId -> id de la catégorie dépliée
 const tmSearch = new Map();    // blockId -> texte de recherche
+const tmTags = new Map();      // blockId -> Set de tags actifs (facettes croisées)
 const tmEditing = new Map();   // blockId -> {ci, ti} de la fiche en cours d'édition
 
 // Filtre de gravité et tris par bloc (transitoires : ne partent pas dans config.json)
@@ -764,10 +877,11 @@ async function loadWidget(block) {
 function bodyHTML(b) {
     const t = b.type || 'link';
     const ed = state.edit;
+    const writable = canEdit();
 
     switch (t) {
         case 'postit':
-            return `<textarea class="postit-area" placeholder="Notes..." data-action="postit" ${ed ? 'disabled' : ''}>${esc(b.text)}</textarea>`;
+            return `<textarea class="postit-area" placeholder="Notes..." data-action="postit" ${ed ? 'disabled' : (!writable ? 'readonly' : '')}>${esc(b.text)}</textarea>`;
 
         case 'iframe':
             if (!b.url) return `<div class="embed-msg">Renseigne une URL de page à intégrer.</div>`;
@@ -813,17 +927,17 @@ function bodyHTML(b) {
             const tasks = b.tasks || [];
             return `<ul class="todo-list">${tasks.map((task, i) => `
                 <li class="${task.done ? 'done' : ''}">
-                    <label><input type="checkbox" ${task.done ? 'checked' : ''} data-action="toggle-todo" data-idx="${i}"><span>${esc(task.text)}</span></label>
-                    <button class="delete-todo" data-action="del-todo" data-idx="${i}" aria-label="Supprimer">✕</button>
+                    <label><input type="checkbox" ${task.done ? 'checked' : ''} ${writable ? '' : 'disabled'} data-action="toggle-todo" data-idx="${i}"><span>${esc(task.text)}</span></label>
+                    ${writable ? `<button class="delete-todo" data-action="del-todo" data-idx="${i}" aria-label="Supprimer">✕</button>` : ''}
                 </li>`).join('')}</ul>
-                ${ed ? '' : `<div class="add-todo"><input type="text" placeholder="Tâche..." data-enter="add-todo" data-refocus><button data-action="add-todo">+</button></div>`}`;
+                ${(ed || !writable) ? '' : `<div class="add-todo"><input type="text" placeholder="Tâche..." data-enter="add-todo" data-refocus><button data-action="add-todo">+</button></div>`}`;
         }
 
         case 'customlist': {
             const items = b.items || [];
             return `<ul class="custom-list">${items.map((it, i) => `
-                <li><span>${esc(it)}</span>${ed ? '' : `<button class="btn danger small" data-action="del-item" data-idx="${i}">X</button>`}</li>`).join('')}</ul>
-                ${ed ? '' : `<input type="text" placeholder="+ Élément" data-enter="add-item" data-refocus>`}`;
+                <li><span>${esc(it)}</span>${(ed || !writable) ? '' : `<button class="btn danger small" data-action="del-item" data-idx="${i}">X</button>`}</li>`).join('')}</ul>
+                ${(ed || !writable) ? '' : `<input type="text" placeholder="+ Élément" data-enter="add-item" data-refocus>`}`;
         }
 
         case 'customtable': {
@@ -831,13 +945,13 @@ function bodyHTML(b) {
             return `<div class="custom-table">${cols.map((col, ci) => `
                 <div class="table-col">
                     <div class="table-col-head">
-                        <h4 contenteditable="${ed}" data-action="rename-col" data-col="${ci}">${esc(col.name)}</h4>
+                        <h4 contenteditable="${ed && writable}" data-action="rename-col" data-col="${ci}">${esc(col.name)}</h4>
                         ${ed ? `<button class="btn danger small" data-action="del-col" data-col="${ci}">X</button>` : ''}
                     </div>
                     <div class="table-items">${(col.items || []).map((it, ii) => `
-                        <div class="table-item"><span>${esc(it)}</span>${ed ? '' : `<button class="btn danger small" data-action="del-cell" data-col="${ci}" data-idx="${ii}">X</button>`}</div>`).join('')}
+                        <div class="table-item"><span>${esc(it)}</span>${(ed || !writable) ? '' : `<button class="btn danger small" data-action="del-cell" data-col="${ci}" data-idx="${ii}">X</button>`}</div>`).join('')}
                     </div>
-                    ${ed ? '' : `<input type="text" placeholder="+ Ligne" data-enter="add-cell" data-col="${ci}" data-refocus>`}
+                    ${(ed || !writable) ? '' : `<input type="text" placeholder="+ Ligne" data-enter="add-cell" data-col="${ci}" data-refocus>`}
                 </div>`).join('')}
                 ${ed ? `<button class="btn secondary add-col-btn" data-action="add-col">+ Colonne</button>` : ''}
             </div>`;
@@ -848,8 +962,8 @@ function bodyHTML(b) {
             const view = b.view === 'calendar' ? 'calendar' : 'list';
 
             const switcher = `<div class="view-switch">
-                <button class="${view === 'list' ? 'on' : ''}" data-action="dl-view" data-view="list">Listeiste</button>
-                <button class="${view === 'calendar' ? 'on' : ''}" data-action="dl-view" data-view="calendar">Calendrieralendrier</button>
+                <button class="${view === 'list' ? 'on' : ''}" data-action="dl-view" data-view="list">Liste</button>
+                <button class="${view === 'calendar' ? 'on' : ''}" data-action="dl-view" data-view="calendar">Calendrier</button>
             </div>`;
 
             if (view === 'list') {
@@ -865,11 +979,11 @@ function bodyHTML(b) {
                             <small class="muted">${esc(fmtDate(ev.date))}</small>
                         </div>
                         ${expiryBadge(ev.date) || '<span class="badge ok">OK</span>'}
-                        ${ed ? '' : `<button class="delete-todo" data-action="del-event" data-idx="${ev.idx}" aria-label="Supprimer">✕</button>`}
+                        ${(ed || !writable) ? '' : `<button class="delete-todo" data-action="del-event" data-idx="${ev.idx}" aria-label="Supprimer">✕</button>`}
                     </li>`).join('')}</ul>
-                    ${ed ? '' : addDeadlineForm()}`;
+                    ${(ed || !writable) ? '' : addDeadlineForm()}`;
             }
-            return switcher + calendarHTML(b, ed);
+            return switcher + calendarHTML(b, ed || !writable);
         }
 
         case 'bookmarks': {
@@ -891,14 +1005,15 @@ function bodyHTML(b) {
             </div>` : ''}`;
         }
 
-        /* Cartographie d'outils : catégories -> fiches. Cliquer une catégorie
-         * l'ouvre en dessous ; la recherche balaie tout l'annuaire. */
+        /* Cartographie d'outils : catégories -> fiches + facettes multi-tags. */
         case 'toolmap': {
             const cats = getToolCats(b);
             const key = String(b.id);
             const q = tmSearch.get(key) || '';
+            const activeTags = tmTags.get(key) || new Set();
             const openId = tmOpen.get(key) || null;
             const total = cats.reduce((n, c) => n + c.tools.length, 0);
+            const allTags = collectAllTags(cats);
 
             const toolCard = (tool, ci, ti) => `
                 <div class="tm-tool">
@@ -915,7 +1030,7 @@ function bodyHTML(b) {
                     </div>
                     ${tool.desc ? `<p class="tm-tool-desc">${esc(tool.desc)}</p>` : ''}
                     ${tool.tags.length ? `<div class="tm-tags">${tool.tags.map(t =>
-                        `<span class="tm-tag">${esc(t)}</span>`).join('')}</div>` : ''}
+                        `<button type="button" class="tm-tag ${activeTags.has(String(t).toLowerCase()) ? 'on' : ''}" data-action="tm-tag-toggle" data-tag="${esc(t)}" title="Filtrer par ce tag">${esc(t)}</button>`).join('')}</div>` : ''}
                     ${tool.cmd ? `<div class="tm-cmd"><code>${esc(tool.cmd)}</code>
                         <button data-action="tm-copy" data-cmd="${esc(tool.cmd)}" title="Copier">⧉</button></div>` : ''}
                 </div>`;
@@ -923,14 +1038,22 @@ function bodyHTML(b) {
             let html = '';
 
             // Recherche à partir de 5 fiches (avant, elle encombre plus qu'elle n'aide)
-            if (total >= 5 || q) {
+            if (total >= 5 || q || activeTags.size) {
                 html += `<input type="text" class="tm-search" placeholder="Chercher un outil, un tag… (${total})"
                                 value="${esc(q)}" data-action="tm-search">`;
             }
 
-            /* --- Mode recherche : résultats à plat, toutes catégories confondues --- */
-            if (q) {
-                const hits = searchTools(cats, q);
+            // Facettes multi-tags (ET logique) si l'annuaire comporte au moins 2 tags.
+            if (allTags.length >= 2 || activeTags.size) {
+                html += `<div class="tm-facets">${allTags.slice(0, 14).map(({ tag, count }) => {
+                    const on = activeTags.has(tag.toLowerCase());
+                    return `<button type="button" class="tm-facet ${on ? 'on' : ''}" data-action="tm-tag-toggle" data-tag="${esc(tag)}">${esc(tag)} <small>(${count})</small></button>`;
+                }).join('')}${activeTags.size ? `<button type="button" class="tm-facet-clear" data-action="tm-tags-clear">Réinitialiser</button>` : ''}</div>`;
+            }
+
+            /* --- Mode recherche / facettes : résultats à plat, toutes catégories confondues --- */
+            if (q || activeTags.size) {
+                const hits = filterToolsMultiTag(cats, q, activeTags);
                 html += hits.length
                     ? `<div class="tm-grid">${hits.map(h =>
                           `<div class="tm-hit"><small class="tm-hit-cat">${esc(h.cat)}</small>${toolCard(h.tool, h.ci, h.ti)}</div>`).join('')}</div>`
@@ -1197,6 +1320,7 @@ let dashboardUsersCache = null;   // [{id, username}] — chargé une fois, pour
 function renderKanban(page, container) {
     const cols = getKanban(page);
     const ed = state.edit;
+    const writable = canEdit();
     const density = KANBAN_DENSITIES.includes(page.density) ? page.density : 'normal';
 
     if (ed) {
@@ -1219,23 +1343,23 @@ function renderKanban(page, container) {
                 ${ed ? `<button class="kanban-col-del" data-action="kb-del-col" title="Supprimer la colonne">✕</button>` : ''}
             </div>
             <div class="kanban-cards" data-col-drop="${esc(col.id)}">
-                ${col.cards.map(card => kanbanCardHTML(card, ed)).join('')}
+                ${col.cards.map(card => kanbanCardHTML(card, ed, writable)).join('')}
             </div>
-            <button class="kanban-add-card" data-action="kb-add-card" data-col="${esc(col.id)}">+ Carte</button>
+            ${writable ? `<button class="kanban-add-card" data-action="kb-add-card" data-col="${esc(col.id)}">+ Carte</button>` : ''}
             ${ed ? `<div class="kanban-col-resize" data-action="kb-resize-col" data-col="${esc(col.id)}" title="Largeur de la colonne"></div>` : ''}
         </div>`).join('')
         + (ed ? `<button class="kanban-add-col" data-action="kb-add-col">+ Colonne</button>` : '');
 
     container.appendChild(board);
-    wireKanbanDnD(board, page);
+    if (writable) wireKanbanDnD(board, page);
     if (ed) wireKanbanColResize(board, page);
 }
 
-function kanbanCardHTML(card, ed) {
+function kanbanCardHTML(card, ed, writable = true) {
     // card.labels/checklist/comments/... déjà garantis par getKanban() en amont.
     const labels = card.labels.length
         ? `<div class="kanban-card-labels">${card.labels.map(l =>
-            `<span class="kanban-card-label-chip" style="background:${esc(l.color)}">${esc(l.name || '   ')}</span>`
+            `<span class="kanban-card-label-chip" style="background:${esc(l.color)}">${esc(l.name || '   ')}</span>`
           ).join('')}</div>`
         : '';
 
@@ -1249,11 +1373,11 @@ function kanbanCardHTML(card, ed) {
     if (card.comments.length) meta.push(`<span>${card.comments.length} commentaire${card.comments.length > 1 ? 's' : ''}</span>`);
     const metaHTML = meta.length ? `<div class="kanban-card-meta">${meta.join('')}</div>` : '';
 
-    return `<div class="kanban-card ${dueClass === 'past' ? 'overdue' : ''}" draggable="true" data-card="${esc(card.id)}" data-action="kb-open-card">
+    return `<div class="kanban-card ${dueClass === 'past' ? 'overdue' : ''}" draggable="${writable ? 'true' : 'false'}" data-card="${esc(card.id)}" data-action="kb-open-card">
                 ${labels}
                 <div class="kanban-card-text">${esc(card.text || '')}</div>
                 ${metaHTML}
-                <button class="kanban-card-del" data-action="kb-del-card" data-card="${esc(card.id)}" title="Supprimer">✕</button>
+                ${writable ? `<button class="kanban-card-del" data-action="kb-del-card" data-card="${esc(card.id)}" title="Supprimer">✕</button>` : ''}
             </div>`;
 }
 
@@ -1345,16 +1469,24 @@ function wireKanbanDnD(board, page) {
 
 /* Actions du tableau Kanban (colonnes et cartes). Elles portent sur la PAGE
  * courante, pas sur un bloc. */
-function handleKanbanAction(trigger) {
+async function handleKanbanAction(trigger) {
     const page = currentPage();
     if (!page) return;
     const cols = getKanban(page);
     const { action } = trigger.dataset;
 
+    if (action === 'kb-open-card') {
+        const found = findKanbanCard(cols, trigger.dataset.card);
+        if (!found) return;
+        openCardModal(found.card);
+        return;
+    }
+    if (!canEdit()) return;
+
     switch (action) {
         case 'kb-add-col': {
-            const name = prompt('Nom de la colonne :', 'Nouvelle colonne');
-            if (!name) return;
+            const name = await uiPrompt('Nouvelle colonne', 'Nouvelle colonne', { placeholder: 'Nom de la colonne' });
+            if (!name || !name.trim()) return;
             cols.push({ id: 'col-' + uid(), name: name.trim(), cards: [] });
             save(); renderBlocks();
             return;
@@ -1363,15 +1495,15 @@ function handleKanbanAction(trigger) {
             const colEl = trigger.closest('[data-col]');
             const col = cols.find(c => c.id === colEl.dataset.col);
             if (!col) return;
-            const name = prompt('Nom de la colonne :', col.name);
-            if (name) { col.name = name.trim(); save(); renderBlocks(); }
+            const name = await uiPrompt('Renommer la colonne', col.name, { placeholder: 'Nom de la colonne' });
+            if (name && name.trim()) { col.name = name.trim(); save(); renderBlocks(); }
             return;
         }
         case 'kb-del-col': {
             const colEl = trigger.closest('[data-col]');
             const col = cols.find(c => c.id === colEl.dataset.col);
             if (!col) return;
-            if (col.cards.length && !confirm(`Supprimer « ${col.name} » et ses ${col.cards.length} carte(s) ?`)) return;
+            if (col.cards.length && !await uiConfirm(`Supprimer « ${col.name} » et ses ${col.cards.length} carte(s) ?`, { title: 'Supprimer la colonne', okLabel: 'Supprimer' })) return;
             page.columns = cols.filter(c => c.id !== col.id);
             save(); renderBlocks();
             return;
@@ -1394,12 +1526,6 @@ function handleKanbanAction(trigger) {
             save(); renderBlocks();
             return;
         }
-        case 'kb-open-card': {
-            const found = findKanbanCard(cols, trigger.dataset.card);
-            if (!found) return;
-            openCardModal(found.card);
-            return;
-        }
         case 'kb-density': {
             page.density = KANBAN_DENSITIES.includes(trigger.dataset.density) ? trigger.dataset.density : 'normal';
             save(); renderBlocks();
@@ -1412,15 +1538,13 @@ function handleKanbanAction(trigger) {
 /* Fiche détaillée d'une carte Kanban (#card-modal)                    */
 /* ------------------------------------------------------------------ */
 
-/** Comptes OSM-DASHBOARD pour le menu « Assigné à » — chargés une fois. */
+/** Comptes OSM-DASHBOARD pour le menu « Assigné à » — accessible aux éditeurs via /api/users/names. */
 async function loadDashboardUsersForAssignee() {
     if (dashboardUsersCache) return dashboardUsersCache;
     try {
-        const { users } = await json('/api/users');
-        dashboardUsersCache = users.filter(u => !u.disabled).map(u => u.username);
+        const { users } = await json('/api/users/names');
+        dashboardUsersCache = Array.isArray(users) ? users : [];
     } catch (e) {
-        // Compte sans droit manageUsers (ou hors ligne) : au moins soi-même,
-        // pour ne pas casser le menu.
         dashboardUsersCache = state.me?.username ? [state.me.username] : [];
     }
     return dashboardUsersCache;
@@ -1447,20 +1571,28 @@ function closeCardModal() {
 }
 
 async function renderCardModal(card) {
+    const writable = canEdit();
     $('#cm-title').value = card.text || '';
     $('#cm-priority').value = card.priority || '';
     $('#cm-duedate').value = card.dueDate || '';
     $('#cm-description').value = card.description || '';
 
-    const users = await loadDashboardUsersForAssignee();
+    const users = [...(await loadDashboardUsersForAssignee())];
+    if (card.assignee && !users.includes(card.assignee)) users.push(card.assignee);
     const assigneeSel = $('#cm-assignee');
     assigneeSel.innerHTML = '<option value="">Non assigné</option>'
         + users.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
     assigneeSel.value = card.assignee || '';
 
+    // Mode lecture seule pour les lecteurs (viewer).
+    ['#cm-title', '#cm-priority', '#cm-duedate', '#cm-assignee', '#cm-description'].forEach(sel => {
+        $(sel).disabled = !writable;
+    });
+    $('#card-modal').querySelectorAll('.cm-add-row').forEach(row => row.classList.toggle('hidden', !writable));
+
     $('#cm-labels-list').innerHTML = card.labels.length
         ? card.labels.map(l => `<span class="card-label-chip" style="background:${esc(l.color)}">${esc(l.name || '(sans nom)')}
-            <button type="button" data-action="cm-label-del" data-label="${esc(l.id)}" title="Retirer">✕</button>
+            ${writable ? `<button type="button" data-action="cm-label-del" data-label="${esc(l.id)}" title="Retirer">✕</button>` : ''}
         </span>`).join('')
         : '<p class="muted">Aucune étiquette.</p>';
 
@@ -1468,9 +1600,9 @@ async function renderCardModal(card) {
     $('#cm-check-progress').textContent = prog.total ? `(${prog.done}/${prog.total})` : '';
     $('#cm-checklist-list').innerHTML = card.checklist.length
         ? card.checklist.map(i => `<div class="card-checklist-row ${i.done ? 'done' : ''}">
-            <input type="checkbox" data-action="cm-check-toggle" data-check="${esc(i.id)}" ${i.done ? 'checked' : ''}>
+            <input type="checkbox" data-action="cm-check-toggle" data-check="${esc(i.id)}" ${i.done ? 'checked' : ''} ${writable ? '' : 'disabled'}>
             <span class="ck-text">${esc(i.text)}</span>
-            <button type="button" data-action="cm-check-del" data-check="${esc(i.id)}" title="Supprimer">✕</button>
+            ${writable ? `<button type="button" data-action="cm-check-del" data-check="${esc(i.id)}" title="Supprimer">✕</button>` : ''}
         </div>`).join('')
         : '<p class="muted">Checklist vide.</p>';
 
@@ -1484,6 +1616,7 @@ async function renderCardModal(card) {
 
 /** Boutons de la fiche (étiquette/checklist/commentaire — ajout, suppression, coche). */
 function handleCardModalAction(trigger) {
+    if (!canEdit()) return;
     const card = currentModalCard();
     if (!card) return;
     const { action } = trigger.dataset;
@@ -1575,6 +1708,7 @@ function renderCalendarPage(page, container) {
     if (!Array.isArray(page.events)) page.events = [];
     const view = calPageView.get(page.id) || 'month';
     const today = isoDay(new Date());
+    const writable = canEdit();
 
     const viewSwitch = `<div class="calp-view-switch">
         <button type="button" class="${view === 'month' ? 'on' : ''}" data-action="calp-view-month">Mois</button>
@@ -1605,7 +1739,7 @@ function renderCalendarPage(page, container) {
                     <li>
                         <span class="calp-list-dot" style="${ev.color ? `background:${esc(ev.color)}` : ''}"></span>
                         <span class="calp-list-title">${esc(ev.title)}${eventDetailsHTML(ev)}</span>
-                        <button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>
+                        ${writable ? `<button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>` : ''}
                     </li>`).join('')}</ul>` : ''}
                 <div class="calp-day-hours">
                     ${hours.map(h => {
@@ -1616,16 +1750,16 @@ function renderCalendarPage(page, container) {
                             <div class="calp-hour-events">${atHour.map(ev => `
                                 <div class="calp-hour-ev" style="${ev.color ? `border-left-color:${esc(ev.color)}` : ''}">
                                     <span class="calp-list-title">${esc(ev.title)}${eventDetailsHTML(ev)}</span>
-                                    <button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>
+                                    ${writable ? `<button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>` : ''}
                                 </div>`).join('')}</div>
                         </div>`;
                     }).join('')}
                 </div>
             </div>
-            <aside class="calp-side">
+            ${writable ? `<aside class="calp-side">
                 <h3>Ajouter un événement</h3>
                 ${calAddFormHTML()}
-            </aside>`;
+            </aside>` : ''}`;
         container.appendChild(el);
         return;
     }
@@ -1683,11 +1817,11 @@ function renderCalendarPage(page, container) {
                         <li>
                             <span class="calp-list-dot" style="${ev.color ? `background:${esc(ev.color)}` : ''}"></span>
                             <span class="calp-list-title">${esc(ev.title)}${eventDetailsHTML(ev)}</span>
-                            <button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>
+                            ${writable ? `<button class="calp-del" data-action="calp-del" data-idx="${ev.idx}" title="Supprimer">✕</button>` : ''}
                         </li>`).join('')}</ul>`
                      : '<p class="muted">Aucun événement ce jour.</p>'}
-                   ${calAddFormHTML()}`
-                : '<p class="muted calp-hint">Sélectionne un jour pour voir et ajouter des événements.</p>'}
+                   ${writable ? calAddFormHTML() : ''}`
+                : `<p class="muted calp-hint">${writable ? 'Sélectionne un jour pour voir et ajouter des événements.' : 'Sélectionne un jour pour voir les événements.'}</p>`}
         </aside>`;
     container.appendChild(el);
 }
@@ -1754,6 +1888,11 @@ function renderWhiteboard(page, container) {
     const wrap = document.createElement('div');
     wrap.className = 'whiteboard-page';
 
+    const exportBtns = `<div class="wb-export-group">
+        <button type="button" class="btn secondary small" data-action="wb-export-svg" title="Télécharger en SVG">SVG</button>
+        <button type="button" class="btn secondary small" data-action="wb-export-png" title="Télécharger en PNG">PNG</button>
+    </div>`;
+
     let toolbar = null;
     if (ed) {
         toolbar = document.createElement('div');
@@ -1797,7 +1936,8 @@ function renderWhiteboard(page, container) {
                     ${[['end', 'Fin'], ['both', 'Les deux'], ['none', 'Aucune']].map(([v, l]) => `<option value="${v}" ${(selectedConn.arrowStyle || 'end') === v ? 'selected' : ''}>${l}</option>`).join('')}
                 </select></label>
                 <button type="button" class="btn danger small" data-action="wb-delete-conn">Supprimer</button>
-            </div>` : '<p class="muted wb-style-hint">Sélectionne une forme ou un connecteur pour le styler.</p>'}`;
+            </div>` : '<p class="muted wb-style-hint">Sélectionne une forme ou un connecteur pour le styler.</p>'}
+            ${exportBtns}`;
         toolbar.addEventListener('change', (e) => {
             const a = e.target.dataset.action;
             if (selected) {
@@ -1821,6 +1961,11 @@ function renderWhiteboard(page, container) {
             save(); renderBlocks();
         });
         wrap.appendChild(toolbar);
+    } else if (shapes.length) {
+        const viewBar = document.createElement('div');
+        viewBar.className = 'wb-toolbar';
+        viewBar.innerHTML = `<span class="muted">Exporter le schéma :</span>${exportBtns}`;
+        wrap.appendChild(viewBar);
     }
 
     const svgWrap = document.createElement('div');
@@ -1873,10 +2018,11 @@ function shapeTextHTML(shape, ed) {
         shape.fontBold ? 'font-weight:bold' : '',
         WB_FONT_STACKS[shape.fontFamily] ? `font-family:${WB_FONT_STACKS[shape.fontFamily]}` : ''
     ].filter(Boolean).join(';');
+    const ro = !ed && !canEdit() ? 'readonly' : '';
     return `<foreignObject x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}">
         <div xmlns="http://www.w3.org/1999/xhtml" class="wb-shape-text-wrap wb-shape-text-${esc(shape.type)}" style="align-items:${alignItems}">
             <textarea class="wb-shape-text" data-action="wb-edit-text" data-shape="${esc(shape.id)}" style="${esc(textStyle)}"
-                placeholder="${shape.type === 'note' ? 'Note...' : 'Texte...'}" ${ed ? 'disabled' : ''}>${esc(shape.text || '')}</textarea>
+                placeholder="${shape.type === 'note' ? 'Note...' : 'Texte...'}" ${ed ? 'disabled' : ro}>${esc(shape.text || '')}</textarea>
         </div>
     </foreignObject>`;
 }
@@ -2217,6 +2363,7 @@ function handleCalendarAction(trigger) {
             renderBlocks(); return;
         }
         case 'calp-add': {
+            if (!canEdit()) return;
             const day = calPageSel.get(page.id);
             if (!day) return;
             const title = $('#calp-new-title').value.trim();
@@ -2230,20 +2377,64 @@ function handleCalendarAction(trigger) {
             save(); renderBlocks(); return;
         }
         case 'calp-del':
+            if (!canEdit()) return;
             page.events.splice(Number(trigger.dataset.idx), 1);
             save(); renderBlocks(); return;
     }
 }
 
+/** Déclenche le téléchargement du tableau blanc en SVG ou PNG. */
+function downloadWhiteboard(page, format) {
+    const theme = state.config.theme || {};
+    const svgText = exportWhiteboardSvg(page, {
+        bg: theme.bg || '#0f172a',
+        textColor: theme.text || '#f8fafc'
+    });
+    const safeName = (page.name || 'tableau-blanc').toLowerCase().replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'tableau-blanc';
+
+    if (format === 'svg') {
+        const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `${safeName}.svg`; a.click();
+        URL.revokeObjectURL(url);
+        toast('Schéma exporté en SVG');
+        return;
+    }
+
+    // Export PNG par rastérisation du SVG autonome sur un <canvas>.
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width || 1200;
+        c.height = img.height || 800;
+        c.getContext('2d').drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+        c.toBlob((png) => {
+            if (!png) return toast('Export PNG impossible.', true);
+            const pUrl = URL.createObjectURL(png);
+            const a = document.createElement('a');
+            a.href = pUrl; a.download = `${safeName}.png`; a.click();
+            URL.revokeObjectURL(pUrl);
+            toast('Schéma exporté en PNG');
+        }, 'image/png');
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('Export PNG impossible.', true); };
+    img.src = url;
+}
+
 /* Actions du tableau blanc déclenchées par un bouton (outil actif,
- * suppression de la forme sélectionnée). Créer/déplacer/redimensionner/
- * tracer/connecter sont gérés à part par wireWhiteboard (pointer events) ;
- * le style (fond/trait/épaisseur) par le change-listener de la barre
- * d'outils (renderWhiteboard). */
+ * suppression de la forme sélectionnée, export SVG/PNG). */
 function handleWhiteboardAction(trigger) {
     const page = currentPage();
     if (!page || page.kind !== 'whiteboard') return;
     const { action } = trigger.dataset;
+
+    if (action === 'wb-export-svg') return downloadWhiteboard(page, 'svg');
+    if (action === 'wb-export-png') return downloadWhiteboard(page, 'png');
+    if (!canEdit()) return;
 
     switch (action) {
         case 'wb-tool':
@@ -2449,7 +2640,7 @@ $('#tabs-container').addEventListener('dragend', () => {
     draggedTab = null;
 });
 
-$('#tabs-container').addEventListener('click', (e) => {
+$('#tabs-container').addEventListener('click', async (e) => {
     const action = e.target.closest('[data-action]')?.dataset.action;
     const pageId = e.target.closest('[data-page]')?.dataset.page;
 
@@ -2465,7 +2656,7 @@ $('#tabs-container').addEventListener('click', (e) => {
         openPageModal('rename', page);
     } else if (action === 'delete-page') {
         if (state.config.pages.length === 1) return toast('Impossible de supprimer la dernière page.', true);
-        if (!confirm(`Supprimer la page « ${page.name} » et ses ${page.blocks.length} bloc(s) ?`)) return;
+        if (!await uiConfirm(`Supprimer la page « ${page.name} » et ses ${page.blocks.length} bloc(s) ?`, { title: 'Supprimer la page', okLabel: 'Supprimer' })) return;
         state.config.pages = state.config.pages.filter(p => p.id !== pageId);
         if (state.pageId === pageId) state.pageId = state.config.pages[0].id;
         save(); renderTabs(); renderBlocks();
@@ -2573,6 +2764,7 @@ $('#cm-check-text').addEventListener('keydown', (e) => {
  * changement pour les <select>/checkbox), pas de bouton « Enregistrer »
  * séparé — même principe que le panneau de style du tableau blanc. */
 $('#card-modal').addEventListener('change', (e) => {
+    if (!canEdit()) return;
     const card = currentModalCard();
     if (!card) return;
     if (e.target.id === 'cm-priority') { card.priority = e.target.value; save(); renderBlocks(); }
@@ -2584,6 +2776,7 @@ $('#card-modal').addEventListener('change', (e) => {
     }
 });
 $('#card-modal').addEventListener('blur', (e) => {
+    if (!canEdit()) return;
     const card = currentModalCard();
     if (!card) return;
     if (e.target.id === 'cm-title') { card.text = e.target.value.trim(); save(); renderBlocks(); }
@@ -2595,7 +2788,7 @@ $('#card-modal').addEventListener('blur', (e) => {
 /* ------------------------------------------------------------------ */
 const canvas = $('#canvas-container');
 
-canvas.addEventListener('click', (e) => {
+canvas.addEventListener('click', async (e) => {
     const trigger = e.target.closest('[data-action]');
     if (!trigger) return;
 
@@ -2622,7 +2815,7 @@ canvas.addEventListener('click', (e) => {
 
         case 'del-block':
             e.preventDefault(); e.stopPropagation();
-            if (!confirm('Supprimer ce bloc ?')) return;
+            if (!await uiConfirm('Supprimer ce bloc ?', { title: 'Supprimer le bloc', okLabel: 'Supprimer' })) return;
             { const p = currentPage(); p.blocks = p.blocks.filter(x => String(x.id) !== String(id)); }
             save(); renderBlocks();
             return;
@@ -2646,14 +2839,17 @@ canvas.addEventListener('click', (e) => {
             return;
 
         case 'toggle-todo':
+            if (!canEdit()) return;
             b.tasks[i].done = !b.tasks[i].done;
             save(); refreshBlock(id);
             return;
 
         case 'del-todo':
+            if (!canEdit()) return;
             b.tasks.splice(i, 1); save(); refreshBlock(id); return;
 
         case 'add-todo': {
+            if (!canEdit()) return;
             const input = card.querySelector('[data-enter="add-todo"]');
             if (!input?.value.trim()) return;
             (b.tasks ||= []).push({ text: input.value.trim(), done: false });
@@ -2662,20 +2858,25 @@ canvas.addEventListener('click', (e) => {
         }
 
         case 'del-item':
+            if (!canEdit()) return;
             b.items.splice(i, 1); save(); refreshBlock(id); return;
 
         case 'del-cell':
+            if (!canEdit()) return;
             b.columns[ci].items.splice(i, 1); save(); refreshBlock(id); return;
 
         case 'add-col':
+            if (!canEdit()) return;
             (b.columns ||= []).push({ name: 'Nouvelle colonne', items: [] });
             save(); refreshBlock(id); return;
 
         case 'del-col':
-            if (!confirm('Supprimer cette colonne ?')) return;
+            if (!canEdit()) return;
+            if (!await uiConfirm('Supprimer cette colonne ?', { title: 'Supprimer la colonne', okLabel: 'Supprimer' })) return;
             b.columns.splice(ci, 1); save(); refreshBlock(id); return;
 
         case 'add-sub': {
+            if (!canEdit()) return;
             const row = trigger.closest('.add-sublink');
             const t = row.querySelector('[data-field="sub-title"]');
             const u = row.querySelector('[data-field="sub-url"]');
@@ -2693,21 +2894,25 @@ canvas.addEventListener('click', (e) => {
         }
 
         case 'del-sub':
+            if (!canEdit()) return;
             getSections(b)[ci].links.splice(i, 1);
             save(); refreshBlock(id);
             return;
 
         case 'cat-view':
             b.view = trigger.dataset.view;
-            save(); refreshBlock(id);
+            if (canEdit()) save();
+            refreshBlock(id);
             return;
 
         case 'cat-cols':
+            if (!canEdit()) return;
             b.cols = clampCols(clampCols(b.cols) + Number(trigger.dataset.delta));
             save(); refreshBlock(id);
             return;
 
         case 'cat-size': {
+            if (!canEdit()) return;
             const l = linkAt(b, Number(trigger.dataset.sec), i);
             if (!l) return;
             const cur = SIZE_CYCLE.findIndex(([w, h]) => w === (l.gw || 1) && h === (l.gh || 1));
@@ -2725,14 +2930,16 @@ canvas.addEventListener('click', (e) => {
         }
 
         case 'add-sec':
+            if (!canEdit()) return;
             getSections(b).push({ name: 'Nouvelle section', links: [] });
             save(); refreshBlock(id);
             return;
 
         case 'del-sec': {
+            if (!canEdit()) return;
             const secs = getSections(b);
             const sec = secs[Number(trigger.dataset.sec)];
-            if (sec.links.length && !confirm(`Supprimer « ${sec.name} » et ses ${sec.links.length} lien(s) ?`)) return;
+            if (sec.links.length && !await uiConfirm(`Supprimer « ${sec.name} » et ses ${sec.links.length} lien(s) ?`, { title: 'Supprimer la section', okLabel: 'Supprimer' })) return;
             secs.splice(Number(trigger.dataset.sec), 1);
             save(); refreshBlock(id);
             return;
@@ -2740,6 +2947,7 @@ canvas.addEventListener('click', (e) => {
 
 
         case 'add-event': {
+            if (!canEdit()) return;
             const t = card.querySelector('[data-field="dl-title"]');
             const d = card.querySelector('[data-field="dl-date"]');
             if (!t.value.trim() || !d.value) return toast('Renseigne un intitulé et une date.', true);
@@ -2749,11 +2957,13 @@ canvas.addEventListener('click', (e) => {
         }
 
         case 'del-event':
+            if (!canEdit()) return;
             b.events.splice(i, 1); save(); refreshBlock(id); return;
 
         case 'dl-view':
             b.view = trigger.dataset.view;
-            save(); refreshBlock(id);
+            if (canEdit()) save();
+            refreshBlock(id);
             return;
 
         case 'cal-prev':
@@ -2775,6 +2985,7 @@ canvas.addEventListener('click', (e) => {
         }
 
         case 'add-bookmark': {
+            if (!canEdit()) return;
             const t = card.querySelector('[data-field="bm-title"]');
             const u = card.querySelector('[data-field="bm-url"]');
             if (!t.value.trim() || !u.value.trim()) return;
@@ -2784,6 +2995,7 @@ canvas.addEventListener('click', (e) => {
         }
 
         case 'del-bookmark':
+            if (!canEdit()) return;
             b.links.splice(i, 1); save(); refreshBlock(id); return;
 
         /* Filtre de gravité du widget CVE : purement visuel, donc transitoire.
@@ -2817,23 +3029,47 @@ canvas.addEventListener('click', (e) => {
             return;
         }
 
+        case 'tm-tag-toggle': {
+            const key = String(id);
+            const tag = String(trigger.dataset.tag || '').trim().toLowerCase();
+            if (!tag) return;
+            let set = tmTags.get(key);
+            if (!set) { set = new Set(); tmTags.set(key, set); }
+            if (set.has(tag)) set.delete(tag);
+            else set.add(tag);
+            refreshBlock(id);
+            return;
+        }
+
+        case 'tm-tags-clear': {
+            tmTags.delete(String(id));
+            refreshBlock(id);
+            return;
+        }
+
         case 'tm-add-cat': {
-            const name = prompt('Nom de la catégorie (ex : Bases de données) :');
-            if (!name) return;
-            const icon = prompt('Icône de la catégorie (emoji optionnel) :') || '';
+            if (!canEdit()) return;
+            const res = await uiPrompt2(
+                'Nouvelle catégorie',
+                { placeholder: 'Nom de la catégorie (ex : Bases de données)' },
+                { placeholder: 'Icône (emoji optionnel)' }
+            );
+            if (!res || !res[0].trim()) return;
+            const [name, icon] = res;
             const cats = getToolCats(b);
             const catId = 'cat-' + uid();
-            cats.push({ id: catId, name: name.trim(), icon: icon.trim(), tools: [] });
+            cats.push({ id: catId, name: name.trim(), icon: (icon || '').trim(), tools: [] });
             tmOpen.set(String(id), catId);   // on l'ouvre directement pour la remplir
             save(); refreshBlock(id);
             return;
         }
 
         case 'tm-del-cat': {
+            if (!canEdit()) return;
             const cats = getToolCats(b);
             const cat = cats[Number(trigger.dataset.ci)];
             if (!cat) return;
-            if (!confirm(`Supprimer « ${cat.name} » et ses ${cat.tools.length} fiche(s) ?`)) return;
+            if (!await uiConfirm(`Supprimer « ${cat.name} » et ses ${cat.tools.length} fiche(s) ?`, { title: 'Supprimer la catégorie', okLabel: 'Supprimer' })) return;
             cats.splice(Number(trigger.dataset.ci), 1);
             tmOpen.delete(String(id));
             save(); refreshBlock(id);
@@ -3103,32 +3339,111 @@ canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 
 /* ------------------------------------------------------------------ */
-/* Recherche globale                                                   */
+/* Recherche globale / Command palette (clavier + tous types de pages) */
 /* ------------------------------------------------------------------ */
 const searchBox = $('#global-search');
 const resultsBox = $('#search-results');
+let searchHits = [];
+let searchIdx = -1;
+
+const SEARCH_KIND_LABELS = {
+    page: 'Page', link: 'Lien', block: 'Bloc',
+    'kanban-card': 'Kanban', 'calendar-event': 'Agenda', 'whiteboard-shape': 'Schéma'
+};
+
+function renderSearchResults() {
+    if (!searchHits.length) {
+        resultsBox.innerHTML = '<div class="search-item">Aucun résultat</div>';
+        resultsBox.classList.remove('hidden');
+        return;
+    }
+    resultsBox.innerHTML = searchHits.map((r, i) => `
+        <button type="button" class="search-item ${i === searchIdx ? 'active' : ''}" data-sidx="${i}">
+            <span class="search-item-main">
+                <strong>${esc(r.title)}</strong>
+                <span class="search-sub">${esc(r.sub ? `${r.sub} · ${r.pageName}` : r.pageName)}</span>
+            </span>
+            <span class="search-kind">${esc(SEARCH_KIND_LABELS[r.kind] || r.kind)}</span>
+        </button>`).join('');
+    resultsBox.classList.remove('hidden');
+}
+
+function activateSearchHit(hit) {
+    if (!hit) return;
+    resultsBox.classList.add('hidden');
+    searchBox.value = '';
+    searchHits = [];
+    searchIdx = -1;
+
+    if (hit.kind === 'link' && hit.url) {
+        window.open(safeUrl(hit.url), '_blank', 'noopener,noreferrer');
+        return;
+    }
+    if (hit.pageId) {
+        state.pageId = hit.pageId;
+        if (hit.kind === 'calendar-event' && hit.date) {
+            const d = new Date(hit.date);
+            if (!isNaN(d)) {
+                calPageCursor.set(hit.pageId, { year: d.getFullYear(), month: d.getMonth() });
+                calPageSel.set(hit.pageId, hit.date);
+            }
+        }
+        renderTabs();
+        renderBlocks();
+        if (hit.kind === 'kanban-card' && hit.cardId) {
+            const page = currentPage();
+            const found = page ? findKanbanCard(getKanban(page), hit.cardId) : null;
+            if (found) openCardModal(found.card);
+        } else if (hit.blockId) {
+            const el = cardEl(hit.blockId);
+            if (el) {
+                el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+                el.classList.add('card-highlight');
+                setTimeout(() => el.classList.remove('card-highlight'), 1800);
+            }
+        }
+    }
+}
 
 searchBox.addEventListener('input', () => {
-    const q = searchBox.value.trim().toLowerCase();
-    if (q.length < 2) { resultsBox.classList.add('hidden'); return; }
+    const q = searchBox.value.trim();
+    if (q.length < 2) {
+        resultsBox.classList.add('hidden');
+        searchHits = [];
+        searchIdx = -1;
+        return;
+    }
+    searchHits = globalSearchIndex(state.config.pages, q, 20);
+    searchIdx = searchHits.length ? 0 : -1;
+    renderSearchResults();
+});
 
-    const results = [];
-    state.config.pages.forEach(page => {
-        (page.blocks || []).forEach(b => {
-            if (b.title?.toLowerCase().includes(q) || b.desc?.toLowerCase().includes(q)) {
-                results.push({ name: b.title, url: b.url, page: page.name });
-            }
-            (b.children || []).forEach(c => {
-                if (c.title?.toLowerCase().includes(q)) results.push({ name: `↳ ${c.title}`, url: c.url, page: page.name });
-            });
-        });
-    });
+searchBox.addEventListener('keydown', (e) => {
+    if (resultsBox.classList.contains('hidden') || !searchHits.length) {
+        if (e.key === 'Escape') searchBox.blur();
+        return;
+    }
+    if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        searchIdx = (searchIdx + 1) % searchHits.length;
+        renderSearchResults();
+    } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        searchIdx = (searchIdx - 1 + searchHits.length) % searchHits.length;
+        renderSearchResults();
+    } else if (e.key === 'Enter' && searchIdx >= 0) {
+        e.preventDefault();
+        activateSearchHit(searchHits[searchIdx]);
+    } else if (e.key === 'Escape') {
+        resultsBox.classList.add('hidden');
+        searchBox.blur();
+    }
+});
 
-    resultsBox.innerHTML = results.length
-        ? results.slice(0, 20).map(r => `<a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer" class="search-item">
-              <strong>${esc(r.name)}</strong><span class="search-page">(${esc(r.page)})</span></a>`).join('')
-        : '<div class="search-item">Aucun résultat</div>';
-    resultsBox.classList.remove('hidden');
+resultsBox.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-sidx]');
+    if (!btn) return;
+    activateSearchHit(searchHits[Number(btn.dataset.sidx)]);
 });
 
 document.addEventListener('click', (e) => {
@@ -3152,6 +3467,7 @@ snapBtn.addEventListener('click', () => {
 
 const editBtn = $('#toggle-edit-mode');
 editBtn.addEventListener('click', () => {
+    if (!canEdit()) return;
     if (isMobile() && !state.edit) {
         return toast('La mise en page se fait sur écran large. Sur mobile, le dashboard est en lecture seule.', true);
     }
@@ -3364,7 +3680,7 @@ gallery.addEventListener('click', (e) => {
     markActiveSwatch();
 }));
 
-/* Navigation de la modale : 5 onglets au lieu d'un mur de 3 écrans. */
+/* Navigation de la modale : onglets dédiés. */
 const settingsNav = $('#settings-nav');
 settingsNav.addEventListener('click', (e) => {
     const tab = e.target.closest('.snav');
@@ -3374,6 +3690,7 @@ settingsNav.addEventListener('click', (e) => {
 
 function showPane(name) {
     if (name === 'users') loadUsers();
+    if (name === 'backup') loadBackups();
     settingsNav.querySelectorAll('.snav').forEach(t =>
         t.classList.toggle('active', t.dataset.pane === name));
     document.querySelectorAll('.pane').forEach(p =>
@@ -3382,12 +3699,13 @@ function showPane(name) {
 }
 
 $('#open-settings-btn').addEventListener('click', () => {
-    showPane('general');
+    showPane(canEdit() ? 'general' : 'account');
     const m = state.config.meta || {};
     $('#config-title').value = m.title || '';
     $('#config-desc').value = m.desc || '';
     $('#config-tab-title').value = m.tabTitle || '';
     $('#config-favicon').value = m.favicon || '';
+    $('#config-kiosk-rotate').value = Number(state.config.kiosk?.rotateSeconds) || 0;
     fillThemeControls(state.config.theme);
     markActiveSwatch();
     fillAlertSettings();
@@ -3399,22 +3717,31 @@ $('#close-settings-btn').addEventListener('click', () => {
     $('#settings-modal').classList.add('hidden');
 });
 
-$('#save-settings-btn').addEventListener('click', () => {
+$('#save-settings-btn').addEventListener('click', async () => {
     state.config.meta = {
         title: $('#config-title').value,
         desc: $('#config-desc').value,
         tabTitle: $('#config-tab-title').value,
         favicon: $('#config-favicon').value
     };
+    const rot = Math.max(0, Math.min(3600, parseInt($('#config-kiosk-rotate').value, 10) || 0));
+    state.config.kiosk = { rotateSeconds: rot };
     state.config.theme = readThemeControls();
     state.config.alerts = readAlertSettings();
-    save(true);
+    const ok = await save(true);
     applyTheme();
     refreshAlerts();
-    $('#settings-modal').classList.add('hidden');
+    if (ok) {
+        if (state.config.alerts.webhookUrl) {
+            state.config.alerts.hasWebhook = true;
+            state.config.alerts.webhookUrl = '';
+        }
+        delete state.config.alerts.clearWebhook;
+        $('#settings-modal').classList.add('hidden');
+    }
 });
 
-/* --- Export / Import --- */
+/* --- Export / Import + Historique des versions (serveur) --- */
 $('#export-btn').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(state.config, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -3430,21 +3757,80 @@ $('#import-btn').addEventListener('click', () => $('#import-file').click());
 $('#import-file').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    const prev = state.config;
     try {
         const cfg = JSON.parse(await file.text());
         if (!cfg || !Array.isArray(cfg.pages)) throw new Error('Structure inattendue (pages manquant)');
         state.config = cfg;
-        await doSave();               // le serveur valide ; on ne recharge que si l'écriture a réussi
-        window.location.reload();
+        const ok = await doSave({ force: true, reason: 'import', throwOnError: true });
+        if (ok) window.location.reload();
     } catch (err) {
+        state.config = prev;
         toast('Import impossible : ' + err.message, true);
     } finally {
         e.target.value = '';          // permet de réimporter le même fichier
     }
 });
 
+async function loadBackups() {
+    if (!canEdit()) return;
+    try {
+        const { backups } = await json('/api/backups');
+        const list = $('#backups-list');
+        if (!backups || !backups.length) {
+            list.innerHTML = '<p class="muted">Aucune sauvegarde enregistrée pour le moment.</p>';
+            return;
+        }
+        list.innerHTML = backups.map(b => {
+            const kb = Math.max(1, Math.round((b.size || 0) / 1024));
+            const dt = new Date(b.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+            return `<div class="backup-row">
+                <div class="backup-meta">
+                    <strong>${esc(dt)} · ${esc(b.reason || 'automatique')}</strong>
+                    <small class="muted">${esc(b.file)} (${kb} Ko)</small>
+                </div>
+                <button type="button" class="btn secondary small" data-restore-backup="${esc(b.file)}">Restaurer</button>
+            </div>`;
+        }).join('');
+    } catch (err) {
+        $('#backups-list').innerHTML = `<p class="text-red">${esc(err.message)}</p>`;
+    }
+}
+
+$('#backup-now-btn').addEventListener('click', async () => {
+    try {
+        const res = await fetch('/api/backups', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reason: 'manuelle' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Échec');
+        toast('Instantané créé');
+        loadBackups();
+    } catch (err) {
+        toast(err.message, true);
+    }
+});
+
+$('#backups-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-restore-backup]');
+    if (!btn) return;
+    const file = btn.dataset.restoreBackup;
+    if (!await uiConfirm(`Restaurer la version « ${file} » ? Une sauvegarde de l'état actuel sera créée avant.`, { title: 'Restaurer une sauvegarde', okLabel: 'Restaurer', danger: false })) return;
+    try {
+        const res = await fetch(`/api/backups/${encodeURIComponent(file)}/restore`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Échec');
+        toast('Configuration restaurée');
+        window.location.reload();
+    } catch (err) {
+        toast('Restauration impossible : ' + err.message, true);
+    }
+});
+
 /* ------------------------------------------------------------------ */
-/* Déplacer un bloc vers une autre page                                */
+/* Déplacer un bloc vers une autre page (pages widgets uniquement)     */
 /* ------------------------------------------------------------------ */
 let movePopover = null;
 
@@ -3456,8 +3842,8 @@ function closeMovePopover() {
 function openMovePopover(anchorEl, blockId) {
     closeMovePopover();
 
-    const targets = state.config.pages.filter(p => p.id !== state.pageId);
-    if (!targets.length) return toast('Crée une autre page pour pouvoir y déplacer un bloc.', true);
+    const targets = state.config.pages.filter(p => p.id !== state.pageId && (!p.kind || p.kind === 'canvas'));
+    if (!targets.length) return toast('Crée une autre page de widgets pour pouvoir y déplacer un bloc.', true);
 
     const pop = document.createElement('div');
     pop.className = 'move-popover';
@@ -3491,8 +3877,61 @@ document.addEventListener('click', (e) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Mode kiosque : plein écran, sans chrome ni contrôles d'édition      */
+/* Mode kiosque : plein écran + rotation automatique optionnelle       */
 /* ------------------------------------------------------------------ */
+let kioskTimer = null;
+let kioskPaused = false;
+let kioskElapsed = 0;
+
+function stopKioskRotation() {
+    clearInterval(kioskTimer);
+    kioskTimer = null;
+    kioskElapsed = 0;
+    kioskPaused = false;
+    $('#kiosk-bar').classList.add('hidden');
+}
+
+function updateKioskBar(rotSec) {
+    const pages = state.config.pages || [];
+    const idx = Math.max(0, pages.findIndex(p => p.id === state.pageId));
+    const page = pages[idx];
+    $('#kiosk-bar-label').textContent = `${page?.name || ''} (${idx + 1}/${pages.length})`;
+    $('#kiosk-pause-btn').textContent = kioskPaused ? 'Reprendre' : 'Pause';
+    $('#kiosk-progress-fill').style.width = `${Math.min(100, Math.round((kioskElapsed / (rotSec * 1000)) * 100))}%`;
+}
+
+function startKioskRotation() {
+    stopKioskRotation();
+    const rotSec = Number(state.config.kiosk?.rotateSeconds) || 0;
+    const pages = state.config.pages || [];
+    if (!state.kiosk || rotSec <= 0 || pages.length < 2) return;
+
+    $('#kiosk-bar').classList.remove('hidden');
+    updateKioskBar(rotSec);
+    kioskTimer = setInterval(() => {
+        if (!state.kiosk) { stopKioskRotation(); return; }
+        if (kioskPaused || document.hidden) return;
+        kioskElapsed += 250;
+        if (kioskElapsed >= rotSec * 1000) {
+            kioskElapsed = 0;
+            const list = state.config.pages || [];
+            if (list.length > 1) {
+                const next = (list.findIndex(p => p.id === state.pageId) + 1) % list.length;
+                state.pageId = list[next].id;
+                renderTabs();
+                renderBlocks();
+            }
+        }
+        updateKioskBar(rotSec);
+    }, 250);
+}
+
+$('#kiosk-pause-btn').addEventListener('click', () => {
+    kioskPaused = !kioskPaused;
+    const rotSec = Number(state.config.kiosk?.rotateSeconds) || 0;
+    if (rotSec > 0) updateKioskBar(rotSec);
+});
+
 function setKiosk(on) {
     state.kiosk = on;
     document.body.classList.toggle('kiosk-mode', on);
@@ -3500,9 +3939,13 @@ function setKiosk(on) {
     if (on) {
         // Le mode édition n'a aucun sens en kiosque.
         if (state.edit) $('#toggle-edit-mode').click();
+        startKioskRotation();
         document.documentElement.requestFullscreen?.().catch(() => { /* refusé : on reste en kiosque fenêtré */ });
-    } else if (document.fullscreenElement) {
-        document.exitFullscreen?.().catch(() => { });
+    } else {
+        stopKioskRotation();
+        if (document.fullscreenElement) {
+            document.exitFullscreen?.().catch(() => { });
+        }
     }
 }
 
@@ -3514,19 +3957,46 @@ document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && state.kiosk) setKiosk(false);
 });
 
-document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea, [contenteditable="true"]')) return;
+function hasOpenModal() {
+    return ['#dialog-modal', '#card-modal', '#edit-block-modal', '#page-modal', '#settings-modal']
+        .some(s => !$(s).classList.contains('hidden'));
+}
 
-    if (e.key === 'Escape' && state.kiosk) setKiosk(false);
-    else if (e.key === '/') { e.preventDefault(); $('#global-search').focus(); }
-    else if (e.key.toLowerCase() === 'e' && !state.kiosk) $('#toggle-edit-mode').click();
+document.addEventListener('keydown', (e) => {
+    // Ctrl+K / Cmd+K : accès direct à la palette de recherche.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        $('#global-search').focus();
+        return;
+    }
+
+    // Échap : ferme d'abord la modale ou le panneau au premier plan, sinon quitte le kiosque.
+    if (e.key === 'Escape') {
+        if (!$('#dialog-modal').classList.contains('hidden')) { dialogResolver?.(false); return; }
+        if (!$('#card-modal').classList.contains('hidden')) { closeCardModal(); return; }
+        if (!$('#edit-block-modal').classList.contains('hidden')) { closeEditBlock(); return; }
+        if (!$('#page-modal').classList.contains('hidden')) { closePageModal(); return; }
+        if (!$('#settings-modal').classList.contains('hidden')) { $('#close-settings-btn').click(); return; }
+        if (!$('#alerts-panel').classList.contains('hidden')) { $('#alerts-panel').classList.add('hidden'); return; }
+        if (state.kiosk) { setKiosk(false); return; }
+        return;
+    }
+
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
+    if (hasOpenModal()) return;
+
+    if (e.key === '/') { e.preventDefault(); $('#global-search').focus(); }
+    else if (e.key === ' ' && state.kiosk && kioskTimer) { e.preventDefault(); $('#kiosk-pause-btn').click(); }
+    else if (e.key.toLowerCase() === 'e' && !state.kiosk && canEdit()) $('#toggle-edit-mode').click();
     else if (e.key.toLowerCase() === 'k') setKiosk(!state.kiosk);
 });
 
 // Suppression de la forme sélectionnée du tableau blanc (Suppr/Retour arrière).
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Delete' && e.key !== 'Backspace') return;
-    if (e.target.matches('input, textarea, [contenteditable="true"]')) return;
+    if (e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
+    if (hasOpenModal()) return;
     const page = currentPage();
     if (!state.edit || !page || page.kind !== 'whiteboard') return;
     const id = wbSelected.get(page.id);
@@ -3580,6 +4050,14 @@ const RULE_META = {
     deadlines: {
         icon: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M12 14v3"/>'),
         label: 'Échéance imminente', unit: 'j', hint: 'Alerte à J-n avant la date'
+    },
+    osm: {
+        icon: svg('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+        label: 'Alerte Suite OSM', unit: null, hint: 'Outil OSM injoignable ou métrique critique'
+    },
+    kanban: {
+        icon: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v12"/>'),
+        label: 'Échéance carte Kanban', unit: 'j', hint: 'Cartes Kanban approchant de leur échéance'
     }
 };
 
@@ -3678,6 +4156,8 @@ function renderRulesGrid(rules) {
     }).join('');
 }
 
+let clearWebhookRequested = false;
+
 function readAlertSettings() {
     const rules = {};
     document.querySelectorAll('[data-rule]').forEach(cb => {
@@ -3688,23 +4168,35 @@ function readAlertSettings() {
         if (Number.isFinite(v) && v > 0) rules[inp.dataset.threshold].threshold = v;
     });
 
-    return {
+    const out = {
         enabled: $('#alerts-enabled').checked,
         rules,
         notifyBanner: $('#notify-banner').checked,
         notifyBrowser: $('#notify-browser').checked,
         notifyWebhook: $('#notify-webhook').checked,
-        webhookUrl: $('#webhook-url').value.trim()
+        webhookUrl: $('#webhook-url').value.trim(),
+        hasWebhook: !!alertSettings().hasWebhook
     };
+    if (clearWebhookRequested && !out.webhookUrl) {
+        out.clearWebhook = true;
+        out.hasWebhook = false;
+    }
+    return out;
 }
 
 function fillAlertSettings() {
     const s = alertSettings();
+    clearWebhookRequested = false;
     $('#alerts-enabled').checked = s.enabled !== false;
     $('#notify-banner').checked = s.notifyBanner !== false;
     $('#notify-browser').checked = !!s.notifyBrowser;
     $('#notify-webhook').checked = !!s.notifyWebhook;
-    $('#webhook-url').value = s.webhookUrl || '';
+    const whInput = $('#webhook-url');
+    whInput.value = s.webhookUrl || '';
+    whInput.placeholder = s.hasWebhook
+        ? 'Webhook enregistré (laisser vide pour le conserver)'
+        : 'https://discord.com/api/webhooks/...';
+    $('#webhook-clear').classList.toggle('hidden', !s.hasWebhook);
     $('#webhook-row').classList.toggle('hidden', !s.notifyWebhook);
     $('#alerts-config').classList.toggle('off', s.enabled === false);
 
@@ -3719,6 +4211,14 @@ $('#alerts-enabled').addEventListener('change', (e) =>
 
 $('#notify-webhook').addEventListener('change', (e) =>
     $('#webhook-row').classList.toggle('hidden', !e.target.checked));
+
+$('#webhook-clear').addEventListener('click', () => {
+    clearWebhookRequested = true;
+    $('#webhook-url').value = '';
+    $('#webhook-url').placeholder = 'https://discord.com/api/webhooks/...';
+    $('#webhook-clear').classList.add('hidden');
+    toast('Le webhook sera effacé à l\'enregistrement.');
+});
 
 // Les notifications navigateur exigent une autorisation explicite de l'utilisateur.
 $('#notify-browser').addEventListener('change', async (e) => {
@@ -3739,7 +4239,7 @@ $('#notify-browser').addEventListener('change', async (e) => {
 
 $('#webhook-test').addEventListener('click', async () => {
     const url = $('#webhook-url').value.trim();
-    if (!url) return toast('Renseigne d\'abord une URL de webhook.', true);
+    if (!url && !alertSettings().hasWebhook) return toast('Renseigne d\'abord une URL de webhook.', true);
 
     const btn = $('#webhook-test');
     btn.disabled = true; btn.textContent = 'Envoi…';
@@ -3829,6 +4329,9 @@ function applyRoleUI() {
         if (tab) tab.classList.toggle('hidden', !c.editDashboard);
     });
     $('#save-settings-btn').classList.toggle('hidden', !c.editDashboard);
+    $('#import-btn').classList.toggle('hidden', !c.editDashboard);
+    $('#backup-now-btn').classList.toggle('hidden', !c.editDashboard);
+    $('#backups-section').classList.toggle('hidden', !c.editDashboard);
 
     $('#account-summary').textContent =
         `Connecté en tant que « ${me.username} » — ${ROLE_LABEL[me.role] || me.role}`
@@ -3853,18 +4356,24 @@ $('#pwd-submit').addEventListener('click', async () => {
         if (!res.ok) throw new Error(data.error || 'Échec');
 
         ['#pwd-current', '#pwd-new', '#pwd-confirm'].forEach(s => { $(s).value = ''; });
+        if (state.me) state.me.defaultPassword = false;
+        showDefaultPasswordBanner(false);
         toast('Mot de passe changé');
     } catch (err) {
         toast(err.message, true);
     }
 });
 
-/* ---- Administration des comptes ---- */
+/* ---- Administration des comptes (+ corbeille & restauration) ---- */
 async function loadUsers() {
     if (!state.me?.can?.manageUsers) return;
     try {
-        const { users, me } = await json('/api/users');
+        const [{ users, me }, trashData] = await Promise.all([
+            json('/api/users'),
+            json('/api/users/trash').catch(() => ({ users: [] }))
+        ]);
         renderUsers(users, me);
+        renderUsersTrash(trashData.users || []);
     } catch (err) {
         $('#users-list').innerHTML = `<p class="text-red">${esc(err.message)}</p>`;
     }
@@ -3895,9 +4404,23 @@ function renderUsers(list, meId) {
             <button class="btn secondary small" data-act="toggle" ${self ? 'disabled' : ''}>
                 ${u.disabled ? 'Réactiver' : 'Désactiver'}
             </button>
-            <button class="btn danger small" data-act="delete" ${self ? 'disabled' : ''}>Supprimer</button>
+            <button class="btn danger small" data-act="delete" ${self ? 'disabled' : ''}>Corbeille</button>
         </div>`;
     }).join('');
+}
+
+function renderUsersTrash(list) {
+    const sec = $('#users-trash-section');
+    sec.classList.toggle('hidden', !list.length);
+    $('#users-trash-list').innerHTML = list.map(u => `
+        <div class="user-row off" data-uid="${esc(u.id)}">
+            <div class="u-id">
+                <strong>${esc(u.username)}</strong>
+                <span class="badge danger">corbeille</span>
+                <small class="muted">${u.deletedAt ? 'supprimé le ' + esc(fmtDate(u.deletedAt)) : ''}</small>
+            </div>
+            <button type="button" class="btn secondary small" data-act="restore">Restaurer</button>
+        </div>`).join('');
 }
 
 async function patchUser(id, changes) {
@@ -3919,6 +4442,7 @@ $('#users-list').addEventListener('change', async (e) => {
     try {
         if (act === 'role') await patchUser(row.dataset.uid, { role: e.target.value });
         else if (act === 'system') await patchUser(row.dataset.uid, { canSeeSystem: e.target.checked });
+        dashboardUsersCache = null;
         toast('Modifié');
     } catch (err) {
         toast(err.message, true);
@@ -3936,7 +4460,11 @@ $('#users-list').addEventListener('click', async (e) => {
 
     try {
         if (btn.dataset.act === 'pwd') {
-            const pwd = prompt(`Nouveau mot de passe pour « ${name} » (8 caractères minimum) :`);
+            const pwd = await uiPrompt(`Nouveau mot de passe pour « ${name} »`, '', {
+                type: 'password',
+                placeholder: '8 caractères minimum',
+                message: 'Toutes les sessions ouvertes de ce compte seront fermées.'
+            });
             if (!pwd) return;
             await patchUser(id, { password: pwd });
             toast(`Mot de passe de ${name} changé — ses sessions ont été fermées.`);
@@ -3944,15 +4472,35 @@ $('#users-list').addEventListener('click', async (e) => {
         } else if (btn.dataset.act === 'toggle') {
             const disable = btn.textContent.trim() === 'Désactiver';
             await patchUser(id, { disabled: disable });
+            dashboardUsersCache = null;
             toast(disable ? `${name} désactivé.` : `${name} réactivé.`);
 
         } else if (btn.dataset.act === 'delete') {
-            if (!confirm(`Supprimer définitivement le compte « ${name} » ?`)) return;
+            if (!await uiConfirm(`Mettre le compte « ${name} » à la corbeille ? Ses sessions seront coupées et tu pourras le restaurer plus tard.`, { title: 'Mettre à la corbeille', okLabel: 'Mettre à la corbeille' })) return;
             const res = await fetch(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Échec');
-            toast(`${name} supprimé.`);
+            dashboardUsersCache = null;
+            toast(`${name} placé dans la corbeille.`);
         }
+    } catch (err) {
+        toast(err.message, true);
+    }
+    loadUsers();
+});
+
+$('#users-trash-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act="restore"]');
+    const row = e.target.closest('.user-row');
+    if (!btn || !row) return;
+    const id = row.dataset.uid;
+    const name = row.querySelector('strong').textContent;
+    try {
+        const res = await fetch(`/api/users/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Échec');
+        dashboardUsersCache = null;
+        toast(`Compte « ${name} » restauré.`);
     } catch (err) {
         toast(err.message, true);
     }
@@ -3974,6 +4522,7 @@ $('#nu-create').addEventListener('click', async () => {
 
         $('#nu-username').value = '';
         $('#nu-password').value = '';
+        dashboardUsersCache = null;
         toast(`Compte « ${username} » créé`);
         loadUsers();
     } catch (err) {
@@ -3988,9 +4537,9 @@ $('#nu-create').addEventListener('click', async () => {
  * ================================================================== */
 let editingBlockId = null;
 
-// Types sans champ URL (même liste que le formulaire de création).
+// Types sans champ URL (disks autorise la saisie des points de montage).
 const EDIT_NO_URL = new Set(['category', 'postit', 'sysinfo', 'customtable', 'docker',
-    'todo', 'customlist', 'publicip', 'disks', 'deadlines', 'bookmarks', 'toolmap']);
+    'todo', 'customlist', 'publicip', 'deadlines', 'bookmarks', 'toolmap']);
 
 function openEditBlock(id) {
     const b = findBlock(id);
@@ -4000,16 +4549,25 @@ function openEditBlock(id) {
     $('#eb-icon').value = b.icon || '';
     $('#eb-title').value = b.title || '';
     $('#eb-desc').value = b.desc || '';
-    $('#eb-url').value = b.url || '';
+    const ebUrl = $('#eb-url');
+    ebUrl.value = b.url || '';
     // Les widgets sans URL n'affichent pas le champ : le montrer sèmerait la confusion.
-    $('#eb-url').style.display = EDIT_NO_URL.has(b.type) ? 'none' : 'block';
+    ebUrl.style.display = EDIT_NO_URL.has(b.type) ? 'none' : 'block';
 
     // Champ jeton : uniquement pour les widgets de la suite OSM.
     const isSuite = (b.type || '').startsWith('osm-');
+    ebUrl.placeholder = isSuite
+        ? `URL de l'outil (défaut : http://localhost:${OSM_PORTS[b.tool] || ''})`
+        : ((SPEC[b.type] && SPEC[b.type].url) || 'URL ou paramètre');
+
     const tokenInput = $('#eb-token');
     tokenInput.style.display = isSuite ? 'block' : 'none';
-    tokenInput.value = b.token || '';
-    if (isSuite) $('#eb-url').placeholder = `URL de l'outil (défaut : http://localhost:${OSM_PORTS[b.tool] || ''})`;
+    tokenInput.value = '';
+    tokenInput.placeholder = b.hasToken
+        ? 'Jeton enregistré (laisser vide pour le conserver)'
+        : 'Jeton de lecture (widgets Suite OSM, optionnel)';
+    $('#eb-token-clear').checked = false;
+    $('#eb-token-clear-row').classList.toggle('hidden', !(isSuite && b.hasToken));
 
     $('#edit-block-modal').classList.remove('hidden');
     $('#eb-title').focus();
@@ -4025,7 +4583,7 @@ $('#edit-block-modal').addEventListener('click', (e) => {
     if (e.target.id === 'edit-block-modal') closeEditBlock();   // clic hors de la carte
 });
 
-$('#eb-save').addEventListener('click', () => {
+$('#eb-save').addEventListener('click', async () => {
     const b = findBlock(editingBlockId);
     if (!b) return closeEditBlock();
 
@@ -4042,15 +4600,27 @@ $('#eb-save').addEventListener('click', () => {
             cache.clear();   // l'URL a changé : le cache de ce widget est périmé
         }
     }
-    // Jeton des widgets suite OSM.
+    // Jeton des widgets suite OSM : envoyé uniquement s'il change, effacé si demandé.
     if ((b.type || '').startsWith('osm-')) {
         const token = $('#eb-token').value.trim();
-        if (token !== (b.token || '')) {
+        const clear = $('#eb-token-clear').checked;
+        if (clear) {
+            b.clearToken = true;
+            delete b.token;
+            b.hasToken = false;
+            cache.clear();
+        } else if (token) {
             b.token = token;
+            b.hasToken = true;
+            delete b.clearToken;
             cache.clear();
         }
     }
-    save();
+    const ok = await save(true);
+    if (ok && (b.type || '').startsWith('osm-')) {
+        delete b.token;
+        delete b.clearToken;
+    }
     closeEditBlock();
     refreshBlock(b.id);
     toast('Widget modifié');
