@@ -16,12 +16,14 @@
  *   ADMIN_USER          Nom d'utilisateur initial (défaut : admin ; repli DASHBOARD_/OSM_/DASHY_)
  *   ADMIN_PASS_HASH     Hash scrypt -> node server.js --hash "monMotDePasse"
  *   ADMIN_PASS          Mot de passe en clair (DEV uniquement)
- *   SESSION_SECRET      Obligatoire en production
+ *   SESSION_SECRET      Facultatif : sinon généré au premier démarrage et conservé
+ *                       dans <données>/.session-secret
  *   TRUST_PROXY         "1" derrière un reverse proxy HTTPS
  *   ALLOW_PRIVATE_NET   "1" pour autoriser ping/statping/RSS/Suite OSM vers le réseau local
  *   OUTBOUND_ALLOWLIST  Hôtes autorisés, séparés par des virgules
  *   GITHUB_TOKEN        Token GitHub (optionnel, augmente le quota)
  *   OSM_<TOOL>_TOKEN    Jeton par défaut d'un outil Suite OSM (ex. OSM_ITAM_TOKEN)
+ *   OSM_<TOOL>_URL      Adresse par défaut d'un outil Suite OSM (ex. OSM_BDC_URL)
  *   DOCKER_SOCKET       Socket Docker (défaut : /var/run/docker.sock)
  *   SNMP_COMMUNITY      Communauté SNMP v2c (défaut : public)
  *   WHOAPI_KEY          Clé WhoAPI (optionnel ; sinon RDAP, gratuit et sans clé)
@@ -78,7 +80,18 @@ const COOKIE_SECURE = process.env.TRUST_PROXY === '1' || process.env.COOKIE_SECU
  * est défini — c'est ce que monte le conteneur sur un volume, pour qu'ils
  * survivent à une recréation. Par défaut : le dossier du projet, comme avant. */
 const DATA_DIR = process.env.OSM_DATA_DIR || __dirname;
-if (DATA_DIR !== __dirname && !fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+// Dossier de données non inscriptible (cas typique : dossier hôte monté sans les
+// droits de l'utilisateur node) : message clair et arrêt, plutôt qu'une pile
+// d'erreurs EACCES à la première écriture.
+try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.accessSync(DATA_DIR, fs.constants.W_OK);
+} catch (e) {
+    console.error(`Le dossier de données ${DATA_DIR} n'est pas accessible en écriture (${e.code}).`);
+    console.error('Solution la plus simple : un volume Docker nommé (voir docker-compose.standalone.yml),');
+    console.error("ou, pour un dossier de l'hôte : sudo chown -R 1000:1000 <dossier>.");
+    process.exit(1);
+}
 
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -104,29 +117,43 @@ if (users.count() === 0) {
     let usedDefault = false;
 
     if (!hash) {
-        if (IS_PROD) {
-            console.error('Aucun compte, et ADMIN_PASS_HASH est absent.');
-            console.error('Crée le compte admin initial : node server.js --hash "tonMotDePasse"');
-            process.exit(1);
-        }
-        hash = hashPassword(process.env.ADMIN_PASS || process.env.DASHBOARD_PASS || process.env.OSM_PASS || process.env.DASHY_PASS || 'ChangeMoi123!');
-        usedDefault = !(process.env.ADMIN_PASS || process.env.DASHBOARD_PASS || process.env.OSM_PASS || process.env.DASHY_PASS);
-        console.warn('DEV : compte « admin » / « ChangeMoi123! ». À changer immédiatement.');
+        // Installation en une commande : sans ADMIN_PASS_HASH, le compte est créé
+        // avec le mot de passe livré, marqué « par défaut ». L'assistant de premier
+        // lancement l'impose à la première connexion (et le bandeau S15 reste tant
+        // qu'il n'est pas changé). ADMIN_PASS_HASH reste la voie pour l'imposer.
+        const plain = process.env.ADMIN_PASS || process.env.DASHBOARD_PASS || process.env.OSM_PASS || process.env.DASHY_PASS;
+        if (plain && IS_PROD) console.warn('ADMIN_PASS en clair est ignoré en production : utilise ADMIN_PASS_HASH.');
+        const usePlain = plain && !IS_PROD;
+        hash = hashPassword(usePlain ? plain : 'ChangeMoi123!');
+        usedDefault = !usePlain;
+        if (usedDefault) console.warn(`Compte « ${username} » / « ChangeMoi123! » créé : l'assistant de premier lancement demandera un nouveau mot de passe.`);
     }
     users.seedAdmin(username, hash, usedDefault);
     console.log(`Compte administrateur « ${username} » créé dans users.json`);
 }
 
-let SESSION_SECRET = process.env.SESSION_SECRET;
-if (!SESSION_SECRET) {
-    if (IS_PROD) {
-        console.error('SESSION_SECRET obligatoire en production.');
-        console.error('node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"');
-        process.exit(1);
+/* Secret de session : SESSION_SECRET s'il est défini ; sinon un secret aléatoire
+ * généré au premier démarrage et conservé dans le dossier de données
+ * (.session-secret, lisible par le seul propriétaire). Les sessions survivent
+ * ainsi aux redémarrages et mises à jour sans rien configurer. */
+function loadOrCreateSessionSecret() {
+    const file = path.join(DATA_DIR, '.session-secret');
+    try {
+        const existing = fs.readFileSync(file, 'utf8').trim();
+        if (existing.length >= 32) return existing;
+    } catch { /* premier démarrage */ }
+    const fresh = crypto.randomBytes(48).toString('hex');
+    try {
+        fs.writeFileSync(file, fresh + '\n', { mode: 0o600 });
+    } catch (e) {
+        console.warn(`Avertissement : secret de session impossible à conserver (${e.code}), les sessions ne survivront pas au redémarrage.`);
     }
-    SESSION_SECRET = crypto.randomBytes(48).toString('hex');
-    console.warn('DEV : SESSION_SECRET aléatoire (sessions perdues au redémarrage).');
+    return fresh;
 }
+if (!process.env.SESSION_SECRET) {
+    console.warn(`SESSION_SECRET non défini : secret généré et conservé dans ${path.join(DATA_DIR, '.session-secret')}.`);
+}
+const SESSION_SECRET = process.env.SESSION_SECRET || loadOrCreateSessionSecret();
 
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 app.disable('x-powered-by');
@@ -1232,7 +1259,10 @@ app.get('/api/osm-summary', requireAuth, async (req, res) => {
     if (!OSM_TOOLS[tool]) {
         return res.status(400).json({ ok: false, error: 'Outil OSM inconnu' });
     }
-    if (!baseUrl) baseUrl = `http://localhost:${OSM_TOOLS[tool].port}`;
+    // Adresse par défaut : OSM_<TOOL>_URL si défini ; sinon le port de l'outil sur
+    // l'hôte (host.docker.internal depuis un conteneur, localhost sinon).
+    if (!baseUrl) baseUrl = (process.env[`OSM_${tool.toUpperCase()}_URL`] || '').trim()
+        || `http://${IN_CONTAINER ? 'host.docker.internal' : 'localhost'}:${OSM_TOOLS[tool].port}`;
     if (!token) {
         const envToken = process.env[`OSM_${tool.toUpperCase()}_TOKEN`];
         if (envToken) token = envToken.trim();
@@ -1244,9 +1274,11 @@ app.get('/api/osm-summary', requireAuth, async (req, res) => {
         const result = await getOsmSummary(tool, baseUrl, token);
         // fetchSummary attrape l'erreur SSRF et la met dans result.error :
         // on remplace par un message actionnable pour l'utilisateur.
-        if (!result.ok && isBlocked(result.error)) {
-            result.error = "Adresse interne bloquée par la protection anti-SSRF. "
-                + "Ajoute l'hôte de l'outil à OUTBOUND_ALLOWLIST, ou active ALLOW_PRIVATE_NET.";
+        if (!result.ok && /fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|timeout|abort/i.test(result.error || '')) {
+            result.error = 'Injoignable : outil arrêté ou adresse à configurer';
+        } else if (!result.ok && isBlocked(result.error)) {
+            result.error = "Adresse interne bloquée (anti-SSRF) : active ALLOW_PRIVATE_NET=1 "
+                + "ou ajoute l'hôte à OUTBOUND_ALLOWLIST.";
         }
         res.json(result);
     } catch (err) {

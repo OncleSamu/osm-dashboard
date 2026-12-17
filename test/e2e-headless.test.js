@@ -107,6 +107,33 @@ describe('Navigateur réel (headless) — login et tableau blanc', { skip }, () 
         assert.equal(page.url(), BASE + '/');
     });
 
+    test('assistant de premier lancement : obligatoire, valide la confirmation, page vide guidée', async () => {
+        await page.waitForSelector('#setup-modal:not(.hidden)', { timeout: 10000 });
+        await page.type('#setup-title', 'E2E Tableau');
+        await page.type('#setup-pass', 'NouveauMdp2026');
+        await page.type('#setup-confirm', 'AutreMotDePasse');
+        await page.click('#setup-save');
+        await page.waitForSelector('#setup-error:not(.hidden)', { timeout: 3000 });
+        await page.evaluate(() => { document.getElementById('setup-confirm').value = ''; });
+        await page.type('#setup-confirm', 'NouveauMdp2026');
+        await page.click('input[name="setup-start"][value="empty"]');
+        await page.click('#setup-save');
+        await page.waitForSelector('#setup-modal.hidden', { timeout: 5000 });
+        assert.equal(await page.$('#default-pass-banner'), null, 'le bandeau disparaît');
+        assert.equal(await page.$eval('#app-title', el => el.textContent), 'E2E Tableau');
+        assert.ok(await page.$('.empty-page [data-empty="starter"]'), 'page vide : actions proposées');
+    });
+
+    test('page d\'accueil prête depuis l\'état vide : widgets créés, aucun outil absent affiché', async () => {
+        await page.click('.empty-page [data-empty="starter"]');
+        await page.waitForFunction(() => document.querySelectorAll('#canvas-container .card').length >= 3, { timeout: 8000 });
+        const n = await page.$$eval('#canvas-container .card', els => els.length);
+        // Aucun autre outil de la suite ne tourne pendant le test : horloge, notes et liens seulement.
+        assert.equal(n, 3, 'pas de widget d\'indicateurs pour un outil injoignable');
+        const cfg = await page.evaluate(() => fetch('/api/config').then(r => r.json()));
+        assert.equal(cfg.pages[0].blocks.length, 3, 'la page est enregistrée côté serveur');
+    });
+
     test('mode édition, création d\'une page tableau blanc via la modale', async () => {
         await page.waitForSelector('#toggle-edit-mode:not(.hidden)', { timeout: 10000 });
         await page.click('#toggle-edit-mode');

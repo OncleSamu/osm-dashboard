@@ -436,6 +436,38 @@
     </div>
 
     <!-- Boîte de dialogue générique (remplace prompt() et confirm() natifs) -->
+    <!-- Assistant de premier lancement : ouvert pour l'admin tant que le mot de
+         passe livré n'a pas été changé (installation en une commande). -->
+    <div id="setup-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="setup-heading">
+        <form id="setup-form" class="mini-modal setup-modal" autocomplete="off">
+            <h3 id="setup-heading">Bienvenue sur OSM-Dashboard</h3>
+            <p class="muted">Trois réglages et c'est prêt. Tout reste modifiable ensuite dans les réglages.</p>
+            <label class="setup-field">Nom du tableau de bord
+                <input type="text" id="setup-title" maxlength="80" placeholder="Mon tableau de bord">
+            </label>
+            <label class="setup-field">Nouveau mot de passe administrateur
+                <input type="password" id="setup-pass" autocomplete="new-password" required minlength="8" placeholder="8 caractères minimum">
+            </label>
+            <label class="setup-field">Confirmation
+                <input type="password" id="setup-confirm" autocomplete="new-password" required minlength="8">
+            </label>
+            <fieldset class="setup-start" id="setup-start">
+                <legend>Point de départ</legend>
+                <label><input type="radio" name="setup-start" value="starter" checked>
+                    <span><strong>Page d'accueil prête</strong><small class="muted">Horloge et météo, notes, liens vers la suite OSM et indicateurs des outils détectés.</small></span></label>
+                <label><input type="radio" name="setup-start" value="empty">
+                    <span><strong>Page vide</strong><small class="muted">Je compose moi-même avec le bouton Éditer.</small></span></label>
+            </fieldset>
+            <label class="setup-field" id="setup-city-row">Ville pour la météo <small class="muted">(facultatif)</small>
+                <input type="text" id="setup-city" maxlength="80" placeholder="Paris">
+            </label>
+            <p id="setup-error" class="text-red hidden" role="alert"></p>
+            <div class="mini-modal-actions">
+                <button type="submit" class="btn primary" id="setup-save">Commencer</button>
+            </div>
+        </form>
+    </div>
+
     <div id="dialog-modal" class="modal hidden">
         <div class="mini-modal">
             <h3 id="dialog-title">Confirmation</h3>

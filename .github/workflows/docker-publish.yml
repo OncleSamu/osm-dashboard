@@ -1,0 +1,61 @@
+# Publication de l'image prete a l'emploi sur GitHub Container Registry
+# (ghcr.io/onclesamu/osm-dashboard), pour l'installation en une commande du README.
+# - push sur master : etiquette "latest" (et sha court)
+# - etiquette git vX.Y.Z : etiquettes X.Y.Z et X.Y
+# - lancement manuel possible (onglet Actions)
+# Images amd64 et arm64 (serveurs classiques et Raspberry Pi / Mac ARM).
+# Apres la toute premiere publication, rendre le paquet public une fois :
+# GitHub > Packages > osm-dashboard > Package settings > Change visibility > Public.
+
+name: Image Docker
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tests avant publication
+        run: |
+          npm ci
+          npm test
+          node tests/test-conventions.js
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/onclesamu/osm-dashboard   # en minuscules, exige par le registre
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

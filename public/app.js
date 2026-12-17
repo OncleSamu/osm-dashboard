@@ -184,6 +184,9 @@ const WIDGET_ICONS = {
 const OSM_PORTS  = { itam: 3002, incident: 3001, grc: 3004, bdc: 3005, infra: 3006 };
 const OSM_LABELS = { itam: 'OSM-ITAM', incident: 'OSM-INCIDENT', grc: 'OSM-GRC', bdc: 'OSM-BDC', infra: 'OSM-INFRA' };
 
+/** Adresse d'un outil de la suite sur la machine qui sert le dashboard. */
+const osmDefaultUrl = (tool) => `${location.protocol}//${location.hostname}:${OSM_PORTS[tool] || ''}`;
+
 /** Icônes propres à chaque outil de la suite (pour le widget OSM). */
 const OSM_TOOL_ICONS = {
     itam:     '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
@@ -444,7 +447,9 @@ const WIDGETS = {
         if (b.id != null) params.set('blockId', String(b.id));
         if (b.url) params.set('url', b.url);
         // Le jeton est résolu côté serveur par blockId (ou variable d'env) : jamais dans l'URL.
-        const link = b.url || `http://localhost:${OSM_PORTS[tool] || ''}`;
+        // Lien « Ouvrir » : même machine que le dashboard, vue depuis le navigateur
+        // (localhost ne marchait que sur le poste qui héberge la suite).
+        const link = b.url || osmDefaultUrl(tool);
 
         let data;
         try {
@@ -676,9 +681,9 @@ const WIDGETS = {
     }
 };
 
-/* Les quatre widgets de la suite partagent le même renderer. Chaque bloc porte
+/* Les widgets de la suite partagent le même renderer. Chaque bloc porte
  * son `tool` ; on le déduit du type (osm-itam -> itam) au cas où il manquerait. */
-['itam', 'incident', 'grc', 'bdc'].forEach(tool => {
+Object.keys(OSM_PORTS).forEach(tool => {   // les cinq outils, OSM-INFRA compris
     WIDGETS['osm-' + tool] = function (b) {
         return WIDGETS.osmtool({ ...b, tool: b.tool || tool });
     };
@@ -1288,6 +1293,8 @@ function renderBlocks() {
     if (page.kind === 'kanban')     { renderKanban(page, container); return; }
     if (page.kind === 'calendar')   { renderCalendarPage(page, container); return; }
     if (page.kind === 'whiteboard') { renderWhiteboard(page, container); return; }
+
+    if (!page.blocks.length && !state.edit) { container.appendChild(emptyPageHint()); return; }
 
     const frag = document.createDocumentFragment();
     page.blocks.forEach(b => frag.appendChild(buildCard(b)));
@@ -3958,7 +3965,7 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 function hasOpenModal() {
-    return ['#dialog-modal', '#card-modal', '#edit-block-modal', '#page-modal', '#settings-modal']
+    return ['#dialog-modal', '#card-modal', '#edit-block-modal', '#page-modal', '#settings-modal', '#setup-modal']
         .some(s => !$(s).classList.contains('hidden'));
 }
 
@@ -4557,7 +4564,7 @@ function openEditBlock(id) {
     // Champ jeton : uniquement pour les widgets de la suite OSM.
     const isSuite = (b.type || '').startsWith('osm-');
     ebUrl.placeholder = isSuite
-        ? `URL de l'outil (défaut : http://localhost:${OSM_PORTS[b.tool] || ''})`
+        ? `URL de l'outil (défaut : ${osmDefaultUrl(b.tool)})`
         : ((SPEC[b.type] && SPEC[b.type].url) || 'URL ou paramètre');
 
     const tokenInput = $('#eb-token');
@@ -4642,6 +4649,155 @@ setInterval(() => {
 }, 15_000);
 
 /* ------------------------------------------------------------------ */
+/* Page d'accueil prête & assistant de premier lancement               */
+/* ------------------------------------------------------------------ */
+const DEFAULT_PASSWORD = 'ChangeMoi123!';
+
+/** Outils de la suite qui répondent (même sans jeton) : seuls ceux-là ont un
+ *  widget d'indicateurs dans la page d'accueil prête, pour ne pas ouvrir une
+ *  installation neuve sur cinq alertes « injoignable ». */
+async function detectOsmTools() {
+    const tools = Object.keys(OSM_PORTS);
+    const res = await Promise.all(tools.map(t =>
+        json(`/api/osm-summary?tool=${encodeURIComponent(t)}`).then(d => d && d.status !== 'down', () => false)));
+    return tools.filter((t, i) => res[i]);
+}
+
+/** Widgets d'une page d'accueil prête à l'emploi (positions alignées sur la grille). */
+function starterBlocks({ city = '', liveTools = [] } = {}) {
+    const linkTools = liveTools.length ? liveTools : Object.keys(OSM_PORTS);
+    const blocks = [
+        { type: 'clock', title: 'Horloge', x: 40, y: 20, w: 260, h: 340, ...(city ? { url: city } : {}) },
+        { type: 'postit', title: 'Notes', x: 320, y: 20, w: 520, h: 340,
+          text: 'Bienvenue sur votre tableau de bord.\n\n'
+              + '- Éditer (touche E) : déplacer, redimensionner, ajouter ou retirer des widgets\n'
+              + '- Widgets > Suite OSM : indicateurs en direct de chaque outil\n'
+              + '- Ctrl+K ou / : rechercher dans tout le tableau de bord\n'
+              + '- Réglages (roue dentée) : thèmes, pages, comptes, sauvegardes\n'
+              + '- Kiosque : plein écran pour un écran mural\n\n'
+              + 'Ce post-it est le vôtre : effacez-le quand vous voulez.' },
+        { type: 'category', title: 'Suite OSM', desc: 'Les outils de la suite', x: 860, y: 20, w: 300, h: 340,
+          sections: [{ name: '', links: linkTools.map(t => ({ title: OSM_LABELS[t], url: osmDefaultUrl(t) })) }] }
+    ];
+    liveTools.forEach((t, i) => blocks.push({
+        type: 'osm-' + t, tool: t, title: OSM_LABELS[t], x: 40 + i * 280, y: 380, w: 260, h: 240
+    }));
+    return blocks.map(b => ({ id: uid(), icon: '', desc: '', ...b }));
+}
+
+/** Une seule page de widgets, vide : rien à écraser. */
+function isPristineConfig() {
+    const pages = state.config.pages || [];
+    return pages.length === 1 && (!pages[0].kind || pages[0].kind === 'canvas') && !pages[0].blocks.length;
+}
+
+/** Remplit la page courante (vide) avec la page d'accueil prête. */
+async function applyStarterLayout(city = '') {
+    const page = currentPage();
+    if (!page || page.blocks.length || (page.kind && page.kind !== 'canvas')) return false;
+    const liveTools = await detectOsmTools();
+    if (page.blocks.length) return false;   // rempli entre-temps (double clic)
+    page.blocks.push(...starterBlocks({ city, liveTools }));
+    renderBlocks();
+    await save(true);
+    return true;
+}
+
+function setupError(msg) {
+    const el = $('#setup-error');
+    el.textContent = msg || '';
+    el.classList.toggle('hidden', !msg);
+}
+
+function maybeOpenSetup() {
+    const me = state.me || {};
+    if (!me.defaultPassword || !me.can?.manageUsers) return;
+    const pristine = isPristineConfig();
+    $('#setup-start').classList.toggle('hidden', !pristine);
+    $('#setup-city-row').classList.toggle('hidden', !pristine);
+    const title = state.config.meta?.title || '';
+    $('#setup-title').value = title;
+    setupError('');
+    $('#setup-modal').classList.remove('hidden');
+    $('#setup-title').focus();
+}
+
+$('#setup-form').addEventListener('change', (e) => {
+    if (e.target.name === 'setup-start') {
+        $('#setup-city-row').classList.toggle('hidden', e.target.value !== 'starter');
+    }
+});
+
+$('#setup-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = $('#setup-title').value.trim();
+    const pass = $('#setup-pass').value;
+    if (pass.length < 8) return setupError('Le mot de passe doit faire au moins 8 caractères.');
+    if (pass !== $('#setup-confirm').value) return setupError('Les deux mots de passe ne correspondent pas.');
+    if (pass === DEFAULT_PASSWORD) return setupError('Choisissez un mot de passe différent de celui livré.');
+
+    const btn = $('#setup-save');
+    btn.disabled = true;
+    try {
+        const res = await fetch('/api/me/password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ current: DEFAULT_PASSWORD, next: pass })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Échec du changement de mot de passe');
+        state.me.defaultPassword = false;
+        showDefaultPasswordBanner(false);
+
+        const starter = !$('#setup-start').classList.contains('hidden')
+            && document.querySelector('input[name="setup-start"]:checked')?.value === 'starter';
+        if (title) {
+            state.config.meta.title = title;
+            if (!state.config.meta.tabTitle) state.config.meta.tabTitle = title;
+            applyTheme();
+        }
+        if (starter) await applyStarterLayout($('#setup-city').value.trim());
+        else if (title) await save(true);
+
+        $('#setup-modal').classList.add('hidden');
+        ['#setup-pass', '#setup-confirm'].forEach(sel => { $(sel).value = ''; });
+        toast('Configuration enregistrée. Bon tableau de bord !');
+    } catch (err) {
+        setupError(err.message);
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+/** Page de widgets vide : explique quoi faire au lieu d'un fond nu. */
+function emptyPageHint() {
+    const el = document.createElement('div');
+    el.className = 'empty-page';
+    if (!canEdit()) {
+        el.innerHTML = '<h2>Cette page est vide</h2><p class="muted">Un éditeur n\'y a pas encore ajouté de widgets.</p>';
+        return el;
+    }
+    el.innerHTML = `<h2>Cette page est vide</h2>
+        <p class="muted">Ajoutez des widgets (liens, notes, supervision, flux, indicateurs de la suite OSM)
+        ou partez d'une page d'accueil prête, modifiable ensuite.</p>
+        <div class="empty-page-actions">
+            <button type="button" class="btn primary" data-empty="add">Ajouter un widget</button>
+            <button type="button" class="btn secondary" data-empty="starter">Utiliser la page d'accueil prête</button>
+        </div>`;
+    el.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-empty]');
+        if (!btn) return;
+        if (btn.dataset.empty === 'starter') {
+            if (await applyStarterLayout()) toast('Page d\'accueil ajoutée. Bouton Éditer pour l\'ajuster.');
+            return;
+        }
+        $('#open-settings-btn').click();
+        showPane('widgets');
+    });
+    return el;
+}
+
+/* ------------------------------------------------------------------ */
 /* Démarrage                                                           */
 /* ------------------------------------------------------------------ */
 async function init() {
@@ -4665,6 +4821,7 @@ async function init() {
     renderTabs();
     renderBlocks();
     refreshAlerts();
+    maybeOpenSetup();
 }
 
 init();

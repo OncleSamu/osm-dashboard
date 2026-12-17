@@ -1694,3 +1694,32 @@ body.page-fullscreen #canvas-container {
 /* ---- Export tableau blanc ---- */
 .wb-export-group { display: flex; align-items: center; gap: 6px; }
 
+
+/* ---- Assistant de premier lancement ---- */
+.setup-modal { max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
+.setup-modal h3 { margin-bottom: 0; }
+.setup-modal p { margin: 0; }
+.setup-field { display: flex; flex-direction: column; gap: 6px; font-size: .88rem; font-weight: 600; }
+.setup-field input {
+    width: 100%; padding: 10px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--card-bg); color: var(--text-main); font: inherit; font-weight: 400;
+}
+.setup-start { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.setup-start legend { font-size: .88rem; font-weight: 600; margin-bottom: 6px; }
+.setup-start label {
+    display: flex; gap: 10px; align-items: flex-start; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+}
+.setup-start label:has(input:checked) { border-color: var(--primary-color); background: rgba(59,130,246,0.10); }
+.setup-start label span { display: flex; flex-direction: column; gap: 2px; font-size: .88rem; }
+.setup-start input { margin-top: 3px; accent-color: var(--primary-color); }
+
+/* ---- Page de widgets vide ---- */
+.empty-page {
+    position: absolute; left: 50%; top: 120px; transform: translateX(-50%);
+    width: min(560px, 92%); text-align: center; padding: 32px 28px;
+    background: var(--card-bg); border: 1px dashed var(--border); border-radius: 14px;
+}
+.empty-page h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.empty-page p { margin: 0 auto; max-width: 440px; line-height: 1.5; }
+.empty-page-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
