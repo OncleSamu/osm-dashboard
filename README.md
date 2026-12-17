@@ -154,6 +154,9 @@ qui répond :
 - `value` : un nombre (compteur) ou une chaîne courte (ex. `"78 %"`).
 - `level` : `ok`, `info`, `warn` ou `crit` (couleur du KPI).
 - Jeton facultatif : s'il est configuré dans le widget, il est envoyé en en-tête `X-OSM-Token`.
+  Le jeton d'un widget ne part **que vers l'adresse enregistrée dans ce widget** : changer
+  l'adresse efface le jeton (il faut le ressaisir). `OSM_<OUTIL>_TOKEN` ne part que vers
+  l'adresse par défaut de l'outil (`OSM_<OUTIL>_URL`, ou son port sur l'hôte).
 
 Le contrat complet est dans `lib/osm-suite.js`. **Sans configuration, les widgets fonctionnent en mode « lien enrichi »** (raccourci vers l'outil) — aucun jeton n'est nécessaire pour commencer.
 
@@ -269,6 +272,9 @@ Le dashboard est **partagé** ; les rôles décident qui peut le modifier. Le pr
 - Impossible de supprimer, désactiver ou rétrograder le **dernier administrateur**, ni de changer son propre rôle.
 - Changer un rôle ou un mot de passe **coupe instantanément les sessions ouvertes** (sans ça, une rétrogradation ne prendrait effet qu'à la reconnexion).
 - Les rôles sont vérifiés **sur chaque route du serveur**, pas seulement dans l'interface.
+- Un **lecteur** ne peut faire contacter par le serveur (Ping, RSS, StatPing, Kuma, favicons,
+  Suite OSM) que des adresses **déjà présentes dans la configuration** (même hôte et même port) :
+  il ne peut pas se servir du dashboard pour sonder le réseau local.
 
 ---
 
@@ -335,6 +341,10 @@ ALLOW_PRIVATE_NET=1                        # ou : rouvre tout le réseau local
 ```
 
 Le SNMP est exempté de cette règle — viser le LAN est précisément son usage.
+
+Même avec `ALLOW_PRIVATE_NET=1` ou une liste blanche, les services de métadonnées cloud
+(`169.254.169.254`, `metadata.google.internal`…) restent toujours bloqués. Et un lecteur ne peut
+viser que les adresses déjà présentes dans la configuration (voir « Utilisateurs & rôles »).
 
 ---
 
