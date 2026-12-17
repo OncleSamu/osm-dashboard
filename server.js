@@ -57,6 +57,7 @@ const { buildBackupManager } = require('./lib/common/backup');
 const { buildAuditLogger } = require('./lib/common/audit');
 const { UserStore, ROLES, can, canSeeSystem, publicUser } = require('./lib/users');
 const { OSM_TOOLS, fetchSummary } = require('./lib/osm-suite');
+const { collectConfigHosts, isKnownHost } = require('./lib/config-hosts');
 
 /* =========================================================================
  * 0. Utilitaire : génération de hash  (node server.js --hash "monMotDePasse")
@@ -240,6 +241,28 @@ const requireCap = (capability) => (req, res, next) => {
 const requireSystem = (req, res, next) => {
     if (canSeeSystem(req.user)) return next();
     res.status(403).json({ error: 'Accès aux widgets système non autorisé pour ton compte' });
+};
+
+/* Cibles réseau des comptes en lecture seule : uniquement les hôtes déjà présents
+ * dans la configuration (lib/config-hosts.js). Sans ça, un lecteur pourrait se
+ * servir de ping/RSS/Kuma/favicons pour sonder le réseau local quand
+ * ALLOW_PRIVATE_NET=1. Les éditeurs configurent les widgets : choix libre. */
+let knownHostsCache = { rev: null, hosts: new Set() };
+async function knownHosts() {
+    const cfg = await readConfig();
+    const rev = Number.isInteger(cfg._rev) ? cfg._rev : 0;
+    if (knownHostsCache.rev !== rev) knownHostsCache = { rev, hosts: collectConfigHosts(cfg) };
+    return knownHostsCache.hosts;
+}
+async function targetAllowedFor(user, rawUrl) {
+    if (can(user, 'editDashboard')) return true;
+    return isKnownHost(await knownHosts(), rawUrl);
+}
+const requireKnownTarget = (param) => async (req, res, next) => {
+    try {
+        if (await targetAllowedFor(req.user, req.query[param])) return next();
+    } catch { /* refus par défaut */ }
+    res.status(403).json({ error: "Adresse absente de la configuration : seul un éditeur peut viser une nouvelle adresse" });
 };
 
 /* =========================================================================
@@ -508,10 +531,15 @@ function sanitizeConfigForClient(rawCfg) {
  */
 function mergePreservedSecrets(incoming, current) {
     const cfg = JSON.parse(JSON.stringify(incoming));
+    // Le jeton n'est réinjecté que si le widget vise toujours le même outil à la
+    // même adresse : sinon un éditeur pourrait rediriger un widget vers un serveur
+    // à lui et y recevoir le jeton enregistré par l'administrateur.
     const existingTokens = new Map();
+    const sameTarget = (a, b) => String(a.url || '').trim() === String(b.url || '').trim()
+        && String(a.tool || '') === String(b.tool || '');
     for (const p of (current.pages || [])) {
         for (const b of (p.blocks || [])) {
-            if (b && b.id != null && b.token) existingTokens.set(String(b.id), b.token);
+            if (b && b.id != null && b.token) existingTokens.set(String(b.id), b);
         }
     }
     if (Array.isArray(cfg.pages)) {
@@ -524,7 +552,8 @@ function mergePreservedSecrets(incoming, current) {
                     delete b.token;
                     delete b.clearToken;
                 } else if (!b.token && existingTokens.has(String(b.id))) {
-                    b.token = existingTokens.get(String(b.id));
+                    const prev = existingTokens.get(String(b.id));
+                    if (sameTarget(prev, b)) b.token = prev.token;
                 }
             }
         }
@@ -935,7 +964,7 @@ async function pingUrl(url) {
     });
 }
 
-app.get('/api/ping', requireAuth, async (req, res) => {
+app.get('/api/ping', requireAuth, requireKnownTarget('url'), async (req, res) => {
     res.json(await pingUrl(String(req.query.url || '')));
 });
 
@@ -960,7 +989,7 @@ async function getStatping(rawUrl) {
     });
 }
 
-app.get('/api/statping', requireAuth, async (req, res) => {
+app.get('/api/statping', requireAuth, requireKnownTarget('url'), async (req, res) => {
     try { res.json(await getStatping(req.query.url)); }
     catch (err) { res.status(502).json({ error: err.message }); }
 });
@@ -969,7 +998,7 @@ app.get('/api/statping', requireAuth, async (req, res) => {
  * 13. Widget Flux RSS / Alertes CVE — parseur maison, sans dépendance
  *     Remplace rss2json.com : plus de fuite d'URL, plus de quota tiers.
  * ===================================================================== */
-app.get('/api/rss', requireAuth, async (req, res) => {
+app.get('/api/rss', requireAuth, requireKnownTarget('url'), async (req, res) => {
     const url = String(req.query.url || '');
     try {
         const feed = await cached(`rss:${url}`, 5 * 60000, async () => {
@@ -1195,7 +1224,7 @@ async function getKuma(rawUrl) {
     });
 }
 
-app.get('/api/kuma', requireAuth, async (req, res) => {
+app.get('/api/kuma', requireAuth, requireKnownTarget('url'), async (req, res) => {
     try {
         res.json(await getKuma(req.query.url));
     } catch (err) {
@@ -1239,34 +1268,43 @@ function findConfigBlock(cfg, blockId) {
     return null;
 }
 
+/** Adresse par défaut d'un outil : OSM_<TOOL>_URL si défini ; sinon son port sur
+ *  l'hôte (host.docker.internal depuis un conteneur, localhost sinon). */
+function defaultOsmUrl(tool) {
+    return (process.env[`OSM_${tool.toUpperCase()}_URL`] || '').trim()
+        || `http://${IN_CONTAINER ? 'host.docker.internal' : 'localhost'}:${OSM_TOOLS[tool].port}`;
+}
+/** Jeton de la variable d'environnement : réservé à l'adresse par défaut de l'outil. */
+function envOsmToken(tool, baseUrl) {
+    const envToken = (process.env[`OSM_${tool.toUpperCase()}_TOKEN`] || '').trim();
+    if (!envToken) return undefined;
+    const norm = (u) => String(u || '').trim().replace(/\/+$/, '');
+    return norm(baseUrl) === norm(defaultOsmUrl(tool)) ? envToken : undefined;
+}
+
 app.get('/api/osm-summary', requireAuth, async (req, res) => {
     const blockId = String(req.query.blockId || '').trim();
     let tool = String(req.query.tool || '').trim();
     let baseUrl = String(req.query.url || '').trim();
     let token = String(req.headers['x-osm-token'] || req.query.token || '').trim() || undefined;
 
-    // Résolution côté serveur par blockId : le jeton ne transite jamais par le navigateur.
-    if (blockId) {
-        const cfg = await readConfig();
-        const block = findConfigBlock(cfg, blockId);
-        if (block) {
-            if (!tool && block.tool) tool = String(block.tool).trim();
-            if (!baseUrl && block.url) baseUrl = String(block.url).trim();
-            if (!token && block.token) token = String(block.token).trim();
-        }
+    // Widget enregistré : outil, adresse et jeton viennent EXCLUSIVEMENT de la
+    // configuration. Accepter l'adresse de la requête permettrait à n'importe quel
+    // compte d'envoyer le jeton enregistré vers un serveur de son choix.
+    const block = blockId ? findConfigBlock(await readConfig(), blockId) : null;
+    if (block) {
+        tool = String(block.tool || '').trim();
+        baseUrl = String(block.url || '').trim();
+        token = block.token ? String(block.token).trim() : undefined;
+    } else if (baseUrl && !(await targetAllowedFor(req.user, baseUrl))) {
+        return res.status(403).json({ ok: false, error: 'Adresse absente de la configuration', metrics: [], status: 'unknown' });
     }
 
     if (!OSM_TOOLS[tool]) {
         return res.status(400).json({ ok: false, error: 'Outil OSM inconnu' });
     }
-    // Adresse par défaut : OSM_<TOOL>_URL si défini ; sinon le port de l'outil sur
-    // l'hôte (host.docker.internal depuis un conteneur, localhost sinon).
-    if (!baseUrl) baseUrl = (process.env[`OSM_${tool.toUpperCase()}_URL`] || '').trim()
-        || `http://${IN_CONTAINER ? 'host.docker.internal' : 'localhost'}:${OSM_TOOLS[tool].port}`;
-    if (!token) {
-        const envToken = process.env[`OSM_${tool.toUpperCase()}_TOKEN`];
-        if (envToken) token = envToken.trim();
-    }
+    if (!baseUrl) baseUrl = defaultOsmUrl(tool);
+    if (!token) token = envOsmToken(tool, baseUrl);
 
     const isBlocked = (msg) => /priv|SSRF|bloqu|autoris|interne|interdit|loopback|local/i.test(msg || '');
 
@@ -1318,6 +1356,7 @@ const ICON_TYPES = /^image\/(png|x-icon|vnd\.microsoft\.icon|jpeg|gif|webp)/i;
 app.get('/api/favicon', requireAuth, async (req, res) => {
     let origin = '', host = '';
     try {
+        if (!(await targetAllowedFor(req.user, req.query.url))) throw new Error('hôte inconnu');
         const u = await assertSafeUrl(req.query.url);
         origin = u.origin;
         host = u.hostname;
@@ -1387,8 +1426,8 @@ const alertSources = {
     domain: (d) => getDomain(d),
     osm: (tool, url, token) => {
         if (!OSM_TOOLS[tool]) return null;
-        const base = String(url || '').trim() || `http://localhost:${OSM_TOOLS[tool].port}`;
-        const tok = String(token || '').trim() || process.env[`OSM_${tool.toUpperCase()}_TOKEN`] || undefined;
+        const base = String(url || '').trim() || defaultOsmUrl(tool);
+        const tok = String(token || '').trim() || envOsmToken(tool, base);
         return getOsmSummary(tool, base, tok);
     }
 };

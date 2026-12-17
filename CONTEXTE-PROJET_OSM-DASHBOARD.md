@@ -509,6 +509,20 @@ outils exposeront une API de lecture à jeton.
    `host.docker.internal` en conteneur ; message « Injoignable » lisible au lieu de
    « fetch failed ». Tests : `test/firstrun.test.js`, scénario e2e étendu, smoke test
    (chargeur pour chaque widget suite, validité de la page d'accueil prête).
+10. **v5.9.1 (correctifs de sécurité, revue du 17/12/2026)** :
+   - `/api/osm-summary` : un widget désigné par `blockId` prend outil, adresse et jeton
+     **uniquement** dans `config.json` (avant, `?url=` l'emportait : n'importe quel compte,
+     lecteur compris, pouvait faire envoyer le jeton enregistré vers son propre serveur).
+     `OSM_<OUTIL>_TOKEN` n'est envoyé qu'à l'adresse par défaut (`defaultOsmUrl`).
+   - `mergePreservedSecrets` : le jeton n'est réinjecté que si `url` et `tool` du widget
+     sont inchangés (un éditeur ne peut plus rediriger un widget en gardant le jeton).
+   - Lecteurs : Ping / RSS / StatPing / Kuma / favicons / Suite OSM limités aux hôtes
+     (nom + port) présents dans la configuration (`lib/config-hosts.js`,
+     `requireKnownTarget`) — plus de sondage du LAN avec `ALLOW_PRIVATE_NET=1`.
+   - `lib/ssrf.js` : métadonnées cloud toujours refusées (`METADATA_HOSTS`).
+   - Alertes Suite OSM : adresse par défaut `defaultOsmUrl` (avant : `localhost`, toujours
+     injoignable en conteneur alors que le widget fonctionnait).
+   Tests : `test/secrets.test.js` (scénarios d'attaque réels), `test/config-hosts.test.js`.
 14. **v5.7 (mise en conformité socle)** : S3 CSRF (`lib/csrf.js` + enveloppe fetch),
     format de hachage `<sel hex>:<hash hex>` avec migration transparente de l'ancien
     `scrypt$…`, variables `ADMIN_*`, cookie `osm.dashboard.sid`, `sameSite=lax` / 8 h,
