@@ -6,7 +6,43 @@ Tableau de bord modulaire, léger et auto-hébergé. 31 widgets rangés en 7 cat
 
 ---
 
-## Installation
+## Installation en une commande
+
+Sur n'importe quelle machine avec Docker, sans cloner le dépôt ni préparer de fichier :
+
+```bash
+docker run -d --name osm-dashboard -p 3000:3000 -v osm-dashboard-data:/data -e ALLOW_PRIVATE_NET=1 --add-host host.docker.internal:host-gateway --restart unless-stopped ghcr.io/onclesamu/osm-dashboard:latest
+```
+
+Ouvre ensuite `http://<machine>:3000` et connecte-toi avec `admin` / `ChangeMoi123!`.
+Un assistant s'ouvre aussitôt : nom du tableau de bord, nouveau mot de passe (obligatoire) et
+point de départ, page vide ou **page d'accueil prête** (horloge et météo, notes, liens vers la
+suite OSM et indicateurs des outils de la suite détectés sur la machine).
+
+- Les données vivent dans le volume Docker `osm-dashboard-data`.
+- Le secret de session est généré au premier démarrage et conservé dans ce volume : personne
+  n'est déconnecté par un redémarrage ou une mise à jour.
+- `ALLOW_PRIVATE_NET=1` et `--add-host` permettent aux widgets Suite OSM de joindre les autres
+  outils publiés sur la même machine (ports 3001 à 3007). Sans eux, le dashboard fonctionne
+  aussi, mais les indicateurs de la suite restent en mode « lien ».
+
+Même chose avec Compose (fichier fourni, image prête à l'emploi, volume nommé) :
+
+```bash
+docker compose -f docker-compose.standalone.yml up -d
+```
+
+Mise à jour : `docker pull ghcr.io/onclesamu/osm-dashboard:latest && docker rm -f osm-dashboard`
+puis la même commande `docker run` (les données restent dans le volume).
+
+> L'image est publiée par GitHub Actions (`.github/workflows/docker-publish.yml`) à chaque
+> push sur `master`, pour amd64 et arm64. Après la toute première publication, rendre le
+> paquet public une fois : GitHub > Packages > osm-dashboard > Package settings > Change
+> visibility > Public.
+
+---
+
+## Installation depuis les sources
 
 **Prérequis : Node.js 18.15 minimum** (le serveur utilise le `fetch` natif et `fs.statfs`, absents avant).
 
@@ -16,9 +52,8 @@ npm install
 node server.js
 ```
 
-Ouvre **http://localhost:3000** → identifiants par défaut `admin` / `ChangeMoi123!`.
-
-> Ces identifiants sont pour le développement uniquement. Voir la section Sécurisation ci-dessous avant toute exposition.
+Ouvre **http://localhost:3000** → identifiants par défaut `admin` / `ChangeMoi123!`, puis
+l'assistant de premier lancement demande un nouveau mot de passe.
 
 ### Dépendances optionnelles
 
@@ -28,25 +63,19 @@ Pour s'en passer volontairement : `npm install --omit=optional`
 
 ---
 
-## Installation via Docker Compose
+## Installation via Docker Compose (suite OSM, dossier de l'hôte)
 
-La méthode recommandée pour l'auto-hébergement. Tout est isolé, et les données persistent dans un volume.
+`docker-compose.yml` est la variante de la suite : données dans `./data` à côté du fichier
+(montage lié, convention suite §9). Aucun réglage n'est obligatoire.
 
 ```bash
-# 1. Récupère le projet, puis prépare la configuration
-cp .env.example .env
-
-# 2. Génère le secret de session et colle-le dans .env (SESSION_SECRET=...)
-docker run --rm node:22-slim node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-
-# 3. Génère le hash du mot de passe admin et colle-le dans .env (ADMIN_PASS_HASH=...)
-docker compose run --rm osm-dashboard node server.js --hash "TonMotDePasse"
-
-# 4. Démarre
+mkdir -p data && sudo chown -R 1000:1000 data   # le conteneur tourne en uid 1000
 docker compose up -d
 ```
 
-Accès sur `http://localhost:3000`. La config, les comptes et les sessions vivent dans le volume `osm-data` : ils survivent à `docker compose down` puis `up`.
+Accès sur `http://localhost:3000`. Pour imposer le secret de session ou le mot de passe admin
+initial, copie `.env.example` en `.env` et renseigne `SESSION_SECRET` et `ADMIN_PASS_HASH`
+(hash : `docker compose run --rm osm-dashboard node server.js --hash "TonMotDePasse"`).
 
 ### Widgets système en conteneur
 
@@ -66,31 +95,28 @@ Ajoute `TRUST_PROXY=1` dans `.env` (nginx, Traefik, Caddy). Le cookie de session
 
 ---
 
-## Sécurisation (avant toute mise en production)
+## Sécurisation (avant toute exposition)
 
-Deux variables sont **obligatoires** en production — le serveur refuse de démarrer sans elles.
+Sans configuration, le serveur démarre aussi en production : compte `admin` / `ChangeMoi123!`
+marqué « mot de passe par défaut » (assistant obligatoire et bandeau tant qu'il n'est pas
+changé), secret de session généré et conservé dans `<données>/.session-secret` (droits 600).
+
+Pour tout fixer à l'avance (déploiement automatisé, plusieurs instances) :
 
 ```bash
-# 1. Générer le hash du mot de passe (scrypt)
+# Hash du mot de passe admin initial (scrypt)
 node server.js --hash "monMotDePasse"
-#    -> ADMIN_PASS_HASH=<sel hex>:<hash hex>
+#    -> <sel hex>:<hash hex>
 
-# 2. Générer le secret de session
+# Secret de session
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+
+NODE_ENV=production ADMIN_PASS_HASH='<sel>:<hash>' SESSION_SECRET='...' node server.js
 ```
 
-Puis lance avec :
-
-```bash
-NODE_ENV=production \
-ADMIN_PASS_HASH='<sel>:<hash>' \
-SESSION_SECRET='...' \
-node server.js
-```
-
-> **Attention :** `NODE_ENV=production` active `cookie.secure`, donc le cookie de session **n'est transmis qu'en HTTPS**. En `http://localhost`, la connexion échouera — c'est voulu. Pour tester en local, reste en mode développement.
-
-Le mot de passe n'est jamais stocké en clair, la comparaison est à temps constant, et le login est limité à 5 tentatives par quart d'heure.
+Derrière un reverse proxy HTTPS, ajoute `TRUST_PROXY=1` : le cookie de session passe en
+`Secure`. Le mot de passe n'est jamais stocké en clair, la comparaison est à temps constant, et
+le login est limité à 5 tentatives par quart d'heure.
 
 ---
 
@@ -104,12 +130,12 @@ Enseignements du premier déploiement de la suite (CONVENTIONS §9.1), indépend
 
 ## Intégration à la suite OSM
 
-Le dashboard peut afficher les indicateurs des autres outils de la suite (ITAM, INCIDENT, GRC, RISQUE, BDC) via la catégorie de widgets « Suite OSM ».
+Le dashboard peut afficher les indicateurs des autres outils de la suite (ITAM, INCIDENT, GRC, BDC, INFRA) via la catégorie de widgets « Suite OSM ».
 
 Pour qu'un widget passe en mode « live », l'outil source doit exposer :
 
 ```
-GET {url}/api/summary
+GET {url}/api/osm-summary
 ```
 
 qui répond :
@@ -131,7 +157,12 @@ qui répond :
 
 Le contrat complet est dans `lib/osm-suite.js`. **Sans configuration, les widgets fonctionnent en mode « lien enrichi »** (raccourci vers l'outil) — aucun jeton n'est nécessaire pour commencer.
 
-> Les outils OSM tournent en réseau interne (ports 3001 à 3005). L'anti-SSRF bloque les adresses internes par défaut : autorise-les avec `OUTBOUND_ALLOWLIST` ou `ALLOW_PRIVATE_NET=1`.
+Adresse par défaut d'un outil sans URL saisie dans le widget : `OSM_<OUTIL>_URL` si défini
+(ex. `OSM_BDC_URL=http://bdc.lan:3005`), sinon son port sur la machine qui héberge le dashboard
+(`host.docker.internal` depuis un conteneur, `localhost` sinon). Le bouton « Ouvrir » vise la
+machine affichée dans la barre d'adresse du navigateur.
+
+> Les outils OSM tournent en réseau interne (ports 3001 à 3007). L'anti-SSRF bloque les adresses internes par défaut : autorise-les avec `OUTBOUND_ALLOWLIST` ou `ALLOW_PRIVATE_NET=1`.
 
 ## Tests
 
@@ -139,7 +170,7 @@ Le contrat complet est dans `lib/osm-suite.js`. **Sans configuration, les widget
 npm test
 ```
 
-164 tests, **zéro dépendance** (runner intégré de Node). Ils couvrent ce qui casse silencieusement :
+328 tests (runner intégré de Node ; le scénario navigateur réel utilise `puppeteer-core` et un Chrome déjà installé, sinon il est ignoré). Ils couvrent ce qui casse silencieusement :
 
 | Suite | Ce qui est vérifié |
 |---|---|
@@ -153,6 +184,8 @@ npm test
 | `browser.test.js` | Collisions de scope entre `osm-core.js` et `app.js`, ordre des `<script>`, IDs du DOM |
 | `session-store.test.js` | Purge des expirées, survie au redémarrage, fichier corrompu |
 | `server.test.js` | Bout en bout : auth, cookies, en-têtes, fichiers sensibles non exposés |
+| `firstrun.test.js` | Installation en une commande : démarrage en production sans configuration, admin « par défaut », secret de session conservé |
+| `e2e-headless.test.js` | Vrai navigateur : connexion, assistant de premier lancement, page d'accueil prête, tableau blanc |
 
 La logique pure vit dans `lib/` (serveur) et `public/osm-core.js` (partagé navigateur/Node) — c'est ce qui la rend testable sans démarrer le serveur ni un navigateur.
 
@@ -275,11 +308,12 @@ Sous 900 px, les cartes s'empilent verticalement dans l'ordre de lecture du canv
 | Variable | Rôle |
 |---|---|
 | `ADMIN_USER` | Nom d'utilisateur (défaut : `admin`) |
-| `ADMIN_PASS_HASH` | **Obligatoire en prod.** Hash scrypt « <sel>:<hash> » du mot de passe (repli `DASHBOARD_*`, `OSM_*`, `DASHY_*`) |
+| `ADMIN_PASS_HASH` | Facultatif. Hash scrypt « <sel>:<hash> » du mot de passe admin initial (repli `DASHBOARD_*`, `OSM_*`, `DASHY_*`). Sans lui : `ChangeMoi123!` + assistant obligatoire |
 | `OSM_DATA_DIR` | Dossier des fichiers d'état (config, comptes, sessions). Défaut : dossier du projet ; `/data` en conteneur |
 
 > **Compatibilité** : les anciennes variables `DASHY_USER` / `DASHY_PASS_HASH` / `DASHY_PASS` restent lues en repli, pour ne pas casser une installation existante.
-| `SESSION_SECRET` | **Obligatoire en prod.** Secret de signature des sessions |
+| `SESSION_SECRET` | Facultatif. Secret de signature des sessions ; sinon généré et conservé dans `<données>/.session-secret` |
+| `OSM_<OUTIL>_TOKEN` / `OSM_<OUTIL>_URL` | Jeton de lecture et adresse par défaut d'un outil de la suite (ex. `OSM_BDC_TOKEN`) |
 | `PORT` | Port d'écoute (défaut : `3000`) |
 | `TRUST_PROXY` | `1` si derrière nginx / Traefik en HTTPS |
 | `ALLOW_PRIVATE_NET` | `1` pour autoriser ping / StatPing / RSS vers le LAN |
@@ -310,6 +344,18 @@ Toute la configuration tient dans `config.json`. Les boutons **Exporter** / **Im
 
 L'écriture sur disque est atomique (fichier temporaire + `rename`), donc une coupure en pleine sauvegarde ne peut pas corrompre le fichier.
 
+Avec le volume nommé `osm-dashboard-data` (installation en une commande) :
+
+```bash
+# Sauvegarde du volume dans le dossier courant
+docker run --rm -v osm-dashboard-data:/data -v "$PWD":/sauv alpine tar czf /sauv/osm-dashboard-$(date +%F).tar.gz -C /data .
+
+# Restauration (conteneur arrêté)
+docker stop osm-dashboard
+docker run --rm -v osm-dashboard-data:/data -v "$PWD":/sauv alpine sh -c "rm -rf /data/* /data/.session-secret && tar xzf /sauv/osm-dashboard-AAAA-MM-JJ.tar.gz -C /data && chown -R 1000:1000 /data"
+docker start osm-dashboard
+```
+
 ---
 
 ## Thèmes
@@ -325,7 +371,8 @@ Les polices sont des piles **système** — aucun chargement externe, ce qui per
 | Symptôme | Cause probable |
 |---|---|
 | Page blanche | Les fichiers HTML ne sont pas dans `public/` |
-| Connexion impossible en prod | `NODE_ENV=production` exige HTTPS pour le cookie |
+| Connexion impossible derrière un proxy | `TRUST_PROXY=1` rend le cookie `Secure` : accès en HTTPS obligatoire |
+| Le conteneur s'arrête au démarrage | Dossier de données non inscriptible : volume nommé, ou `sudo chown -R 1000:1000 data` |
 | Widget Docker : « Accès refusé » | `sudo usermod -aG docker $USER` puis **reconnexion** |
 | Débit SNMP affiché « … » | Normal au 1er relevé : un débit se calcule entre deux échantillons |
 | Iframe vide | Le site distant envoie `X-Frame-Options: DENY` — rien à faire côté OSM-Dashboard |

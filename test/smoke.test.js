@@ -51,7 +51,7 @@ test('osm-core.js puis app.js se chargent sans erreur d\'exécution', () => {
 
     const fakeFetch = () => Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
     const ctx = {
-        window: { innerWidth: 1400, innerHeight: 900, location: { origin: 'http://localhost:3000', protocol: 'http:', search: '' }, addEventListener() {}, fetch: fakeFetch },
+        window: { innerWidth: 1400, innerHeight: 900, location: { origin: 'http://localhost:3000', protocol: 'http:', hostname: 'localhost', search: '' }, addEventListener() {}, fetch: fakeFetch },
         document: doc, console,
         navigator: { clipboard: { writeText: async () => {} } },
         fetch: fakeFetch,
@@ -62,6 +62,7 @@ test('osm-core.js puis app.js se chargent sans erreur d\'exécution', () => {
         Date, Math, JSON, Object, Array, Number, String, Set, Map, Promise, RegExp,
         isNaN, parseInt, parseFloat, encodeURIComponent, decodeURIComponent
     };
+    ctx.location = ctx.window.location;
     ctx.globalThis = ctx;
     vm.createContext(ctx);
 
@@ -70,4 +71,19 @@ test('osm-core.js puis app.js se chargent sans erreur d\'exécution', () => {
         vm.runInContext(fs.readFileSync(P('osm-core.js'), 'utf8'), ctx, { filename: 'osm-core.js' });
         vm.runInContext(fs.readFileSync(P('app.js'), 'utf8'), ctx, { filename: 'app.js' });
     }, 'app.js ne doit pas jeter au chargement (sinon : page blanche, boutons morts)');
+
+    // Chaque widget de la suite proposé au catalogue a son chargeur de données
+    // (OSM-INFRA n'en avait pas : widget figé sur « chargement » jusqu'en v5.9).
+    const missing = vm.runInContext(
+        "CATALOG.filter(c => c.cat === 'suite' && typeof WIDGETS[c.type] !== 'function').map(c => c.type)", ctx);
+    assert.deepEqual(Array.from(missing), [], 'widgets Suite OSM sans chargeur');
+
+    // Page d'accueil prête : uniquement des types connus, ids uniques, grille respectée.
+    const blocks = vm.runInContext("starterBlocks({ liveTools: ['bdc', 'infra'] })", ctx);
+    assert.equal(blocks.length, 5);
+    blocks.forEach(b => {
+        assert.ok(vm.runInContext(`!!SPEC[${JSON.stringify(b.type)}]`, ctx), `type inconnu : ${b.type}`);
+        assert.equal(b.x % 20, 0); assert.equal(b.y % 20, 0);
+    });
+    assert.equal(new Set(blocks.map(b => b.id)).size, blocks.length);
 });

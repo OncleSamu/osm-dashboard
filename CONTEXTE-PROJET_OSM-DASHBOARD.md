@@ -6,7 +6,8 @@
 > **Conventions de la suite : voir `CONVENTIONS-SUITE-OSM.md` (source de vérité).**
 > **Écarts propres à cet outil : voir « Conformité au socle » ci-dessous.**
 >
-> **État actuel : v5.7.** OSM-DASHBOARD est l'outil d'origine de la charte graphique de
+> **État actuel : v5.9** (déploiement en une commande, assistant de premier lancement,
+> page d'accueil prête). OSM-DASHBOARD est l'outil d'origine de la charte graphique de
 > la suite (anciennement « Mon Dashy »). Historique d'alignement : v5.2 (emojis, variables,
 > Docker) ; v5.7 (socle de sécurité — CSRF, format de hachage normalisé, cookie suffixé,
 > `sameSite=lax`, mot de passe livré unique — et script de conventions).
@@ -489,6 +490,25 @@ outils exposeront une API de lecture à jeton.
 7 bis. ~~Tableau blanc : centrage/position du texte, sélecteur de formes élargi,
    connecteurs stylables~~ — **fait, point 19**.
 8. **v5.8 (audit & durcissement global)** : masquage des secrets (`b.token`, `alerts.webhookUrl`) dans `GET /api/config` avec préservation serveur et résolution par `blockId` / env `OSM_<TOOL>_TOKEN` ; `POST /logout` protégé CSRF (`GET /logout` → 405) ; `POST /api/alerts/test` réservé `editDashboard` + webhooks via `guardedFetch` ; normalisation des littéraux IPv6 dans `lib/ssrf.js` ; `GET /api/users/names` pour l'assignation Kanban des éditeurs ; mode lecture seule strict pour les `viewer` ; UI corbeille utilisateurs (`/api/users/trash` + restauration) ; palette de recherche globale unifiée (`Ctrl+K` / `/`, navigation clavier, catégories migrées, signets, cartographie, Kanban, calendrier, tableau blanc) ; alertes Suite OSM et échéances Kanban ; remplacement de tous les `prompt()`/`confirm()` natifs par `#dialog-modal` ; compteurs SNMP 64 bits (`ifXTable`) + cache.
+9. **v5.9 (déploiement en une commande, aligné sur OSM-BDC 1.5)** : image GHCR
+   `ghcr.io/onclesamu/osm-dashboard` publiée par `.github/workflows/docker-publish.yml`
+   (amd64/arm64, tests avant publication) ; `docker-compose.standalone.yml` (volume nommé
+   `osm-dashboard-data`, `ALLOW_PRIVATE_NET=1`, `host.docker.internal`) ; en production,
+   `SESSION_SECRET` et `ADMIN_PASS_HASH` deviennent **facultatifs** : secret généré et
+   conservé dans `<données>/.session-secret` (0600), compte `admin` / `ChangeMoi123!` créé
+   avec `defaultPassword` ; test d'écriture du dossier de données au démarrage.
+   **Assistant de premier lancement** (`#setup-modal`) : obligatoire pour l'admin tant que
+   `defaultPassword` est vrai — nom du tableau de bord, nouveau mot de passe, point de départ
+   (page vide ou page d'accueil prête). **Page d'accueil prête** (`starterBlocks`) : horloge
+   et météo, post-it d'aide, catégorie de liens vers la suite, et un widget d'indicateurs
+   par outil de la suite **qui répond** (`detectOsmTools`, pour ne pas ouvrir une
+   installation neuve sur des alertes « injoignable »). **Page vide guidée** : message et
+   actions au lieu d'un canvas nu. Correctifs : le widget OSM-INFRA n'avait pas de chargeur
+   (figé) ; lien « Ouvrir » des widgets suite sur l'hôte du navigateur au lieu de
+   `localhost` ; adresse par défaut côté serveur `OSM_<OUTIL>_URL` puis
+   `host.docker.internal` en conteneur ; message « Injoignable » lisible au lieu de
+   « fetch failed ». Tests : `test/firstrun.test.js`, scénario e2e étendu, smoke test
+   (chargeur pour chaque widget suite, validité de la page d'accueil prête).
 14. **v5.7 (mise en conformité socle)** : S3 CSRF (`lib/csrf.js` + enveloppe fetch),
     format de hachage `<sel hex>:<hash hex>` avec migration transparente de l'ancien
     `scrypt$…`, variables `ADMIN_*`, cookie `osm.dashboard.sid`, `sameSite=lax` / 8 h,
@@ -499,7 +519,7 @@ outils exposeront une API de lecture à jeton.
 
 ## 8. Comment tester
 
-208 tests, runner natif Node (`npm test`), zéro dépendance de test. Couvrent : anti-SSRF
+328 tests, runner natif Node (`npm test`), zéro dépendance de test. Couvrent : anti-SSRF
 (y compris IPv4-en-IPv6, DNS rebinding), validation de config, parseur RSS + enrichissement
 CVE, helpers partagés (migration des catégories, cartographie, embed média/PDF), store de
 sessions, comptes et rôles (garde-fous, révocation), et intégration serveur (auth, en-têtes,

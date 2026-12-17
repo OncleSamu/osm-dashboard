@@ -12,3 +12,9 @@ users.json
 Dockerfile
 docker-compose.yml
 README.md
+.session-secret
+data
+backups
+audit.log
+osm-dashboard-save.json
+.github

@@ -4,6 +4,7 @@ FROM node:22-slim
 # Métadonnées
 LABEL org.opencontainers.image.title="OSM-Dashboard"
 LABEL org.opencontainers.image.description="Tableau de bord modulaire auto-hébergé"
+LABEL org.opencontainers.image.source="https://github.com/OncleSamu/osm-dashboard"
 
 # Dossier de travail
 WORKDIR /app

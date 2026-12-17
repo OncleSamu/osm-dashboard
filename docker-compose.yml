@@ -1,8 +1,8 @@
 services:
   osm-dashboard:
+    image: ghcr.io/onclesamu/osm-dashboard:latest
     build: .
-    # Ou, si tu publies l'image sur un registre :
-    # image: ton-registre/osm-dashboard:latest
+    pull_policy: missing
     container_name: osm-dashboard
     restart: unless-stopped
 
@@ -10,13 +10,16 @@ services:
       - "3000:3000"          # http://localhost:3000  (gauche = port sur l'hôte)
 
     environment:
-      # --- Sécurité : OBLIGATOIRE en production ---
-      # Génère la clé : docker run --rm node:22-slim node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-      - SESSION_SECRET=${SESSION_SECRET:?Definis SESSION_SECRET dans un fichier .env}
-      # Compte admin initial (créé au 1er démarrage seulement).
-      # Génère le hash : docker compose run --rm osm-dashboard node server.js --hash "TonMotDePasse"
+      # --- Sécurité (facultatif) ---
+      # Sans SESSION_SECRET, un secret est généré au premier démarrage et conservé
+      # dans /data/.session-secret. Le définir reste utile pour l'imposer.
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      # Compte admin initial (créé au 1er démarrage seulement). Sans hash, le compte
+      # admin / ChangeMoi123! est créé et l'assistant de premier lancement demande
+      # aussitôt un nouveau mot de passe.
+      # Hash : docker compose run --rm osm-dashboard node server.js --hash "TonMotDePasse"
       - ADMIN_USER=${ADMIN_USER:-${DASHBOARD_USER:-admin}}
-      - ADMIN_PASS_HASH=${ADMIN_PASS_HASH:-${DASHBOARD_PASS_HASH:?Genere le hash puis definis ADMIN_PASS_HASH dans .env}}
+      - ADMIN_PASS_HASH=${ADMIN_PASS_HASH:-${DASHBOARD_PASS_HASH:-}}
 
       # --- Derrière un reverse proxy HTTPS (nginx, Traefik, Caddy) ---
       # - TRUST_PROXY=1

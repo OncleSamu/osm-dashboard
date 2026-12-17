@@ -7,3 +7,6 @@ npm-debug.log*
 sessions.json
 users.json
 /data
+.session-secret
+backups/
+audit.log
